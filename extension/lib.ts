@@ -10,7 +10,7 @@ export type ExtConfig = { supabaseUrl: string; supabaseKey: string; appUrl: stri
 const DEFAULTS: ExtConfig = {
   supabaseUrl: import.meta.env.VITE_SUPABASE_URL || '',
   supabaseKey: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-  appUrl: import.meta.env.VITE_APP_URL || '',
+  appUrl: import.meta.env.VITE_APP_URL || 'https://recorte-iota.vercel.app',
 };
 
 export async function getConfig(): Promise<ExtConfig> {

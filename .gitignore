@@ -7,3 +7,5 @@ release/
 .vercel
 *.log
 tsconfig.tsbuildinfo
+
+.vercel

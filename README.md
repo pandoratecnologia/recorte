@@ -32,4 +32,6 @@ npm run icons            # regenera os ícones a partir de public/icon.svg
 
 ## Publicar na Vercel
 
+Versão publicada: https://recorte-iota.vercel.app. Instalador do Windows e extensão do Chrome: aba Releases do repositório.
+
 O site é estático (`dist/`), e `api/preview.js` é a função que busca as prévias dos links. Basta importar o repositório na Vercel; o `vercel.json` já define a instalação, o build e a saída. Configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis de ambiente.

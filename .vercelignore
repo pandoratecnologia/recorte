@@ -1,0 +1,8 @@
+release
+dist
+dist-extension
+build
+electron
+extension
+node_modules
+*.log

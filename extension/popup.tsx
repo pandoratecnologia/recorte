@@ -238,7 +238,7 @@ function Account({ cfg, user, onDone }: { cfg: ExtConfig | null; user: { email?:
           </label>
           <label>
             Endereço do Recorte na web
-            <input value={app} onChange={(e) => setApp(e.target.value)} placeholder="https://recorte.vercel.app" />
+            <input value={app} onChange={(e) => setApp(e.target.value)} placeholder="https://recorte-iota.vercel.app" />
           </label>
           <button onClick={saveCfg}>Salvar servidor</button>
         </details>
