@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-extension/
+release/
+.env*
+!.env.example
+.vercel
+*.log
+tsconfig.tsbuildinfo
