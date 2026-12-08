@@ -140,6 +140,22 @@ export function App() {
 
   const selected = loc.clipId ? db.clipById.get(loc.clipId) || null : null;
 
+  // Clipe aberto foi para a lixeira (fora da própria Lixeira) ou apagado de vez: não deixa o painel
+  // preso nele. No computador passa para o vizinho da lista; no celular fecha o painel.
+  const lastIdx = useRef(-1);
+  const selIdx = selected ? clips.findIndex((c) => c.id === selected.id) : -1;
+  if (selIdx >= 0) lastIdx.current = selIdx;
+  const inTrashView = route.view === 'section' && route.section === 'trash';
+  // "Sumiu" só vale para um clipe que já esteve aberto (um link direto pode chegar antes da sincronização).
+  const seenId = useRef<string | null>(null);
+  if (selected) seenId.current = selected.id;
+  const goneId = loc.clipId && (selected ? !!selected.trashedAt && !inTrashView : seenId.current === loc.clipId) ? loc.clipId : null;
+  useEffect(() => {
+    if (!goneId || !db.ready) return;
+    const next = !mobile && lastIdx.current >= 0 ? clips[Math.min(lastIdx.current, clips.length - 1)] : null;
+    selectClip(next && next.id !== goneId ? next.id : null);
+  }, [goneId, db.ready]);
+
   const title = useMemo(() => {
     if (searching) return { text: 'Busca', icon: <Icon name="Search" size={20} /> };
     switch (route.view) {

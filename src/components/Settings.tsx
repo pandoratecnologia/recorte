@@ -582,7 +582,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
           </dl>
         </Card>
 
-        <p className="muted small center">Recorte 1.0.2 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
+        <p className="muted small center">Recorte 1.0.3 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
       </div>
     </section>
   );
