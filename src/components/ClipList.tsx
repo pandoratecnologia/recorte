@@ -8,6 +8,7 @@ import { TYPE_BY_ID } from '../../shared/contentTypes.mjs';
 import { Icon, TypeIcon, openMenu, Segmented, relativeTime, formatDate, confirmDialog } from './ui';
 import { clipMenu, withUndo } from './clipActions';
 import { DRAG_MIME } from './Sidebar';
+import { RemoteImg } from './RemoteImg';
 
 export function useAttachmentUrl(clip: Clip | null | undefined) {
   const [url, setUrl] = useState<string | null>(null);
@@ -30,8 +31,8 @@ export function Thumb({ clip, className = '' }: { clip: Clip; className?: string
   const t = TYPE_BY_ID[clip.type] || TYPE_BY_ID.website;
   if (src)
     return (
-      <div className={`thumb ${className}`}>
-        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} draggable={false} />
+      <div className={`thumb ${className}`} style={{ '--tc': t.color } as React.CSSProperties}>
+        <RemoteImg src={src} loading="lazy" onFail={() => setFailed(true)} fallback={<Icon name={t.icon} size={28} className="thumb-wait" />} />
       </div>
     );
   return (

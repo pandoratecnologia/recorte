@@ -1,15 +1,22 @@
 import type { Attachment, Clip, Preview } from './types';
-import { addClip, getDb, newClip, putAttachmentBlob, updateClip } from './db';
-import { extractUrl, loadPreview } from './preview';
+import { addClip, deleteForever, findDuplicate, getDb, newClip, putAttachmentBlob, updateClip } from './db';
+import { extractUrl, hostOf, loadPreview } from './preview';
 import { typeFromMime } from '../../shared/contentTypes.mjs';
+import { isShortener, resolvedUrl } from '../../shared/links.mjs';
 import { levelFor } from './stats';
 import { toast } from '../components/ui';
 import { getSettings } from './settings';
+import { selectClip } from './router';
 
 /** Aplica a prévia sem sobrescrever o que o usuário editou. */
 export function mergePreview(c: Clip, p: Preview): Partial<Clip> {
   const keep = (k: string) => c.edited.includes(k);
+  // t.co, bit.ly etc.: guarda o destino, que é o que interessa abrir e buscar depois.
+  // Se o destino já é outro clipe, mantém o link curto para não criar dois clipes iguais.
+  const target = resolvedUrl(c.url, p.finalUrl);
+  const url = keep('url') || target === c.url || (target && findDuplicate(target, c.id)) ? c.url : target;
   return {
+    url,
     title: keep('title') ? c.title : p.title || c.title,
     description: keep('description') ? c.description : p.description || c.description,
     image: keep('image') ? c.image : p.image || c.image,
@@ -36,6 +43,53 @@ export async function refreshPreview(id: string) {
   }
 }
 
+const REPAIR_KEY = 'recorte:repair-v1';
+
+/** Clipe salvo sem metadados úteis (bloqueio, encurtador, título = endereço). */
+function hasWeakPreview(c: Clip) {
+  if (!c.url || c.trashedAt || c.attachment || c.edited.includes('title')) return false;
+  if (isShortener(c.url)) return true;
+  if (c.image) return false;
+  const host = hostOf(c.url);
+  return c.blocked || c.title === c.url || c.title === host || c.title === `www.${host}`;
+}
+
+/**
+ * Uma vez por clipe e por aparelho, busca de novo a prévia dos clipes que ficaram sem título
+ * ou imagem (por exemplo, links do t.co ou sites que barravam a busca antes da correção).
+ */
+export async function repairWeakPreviews(limit = 15) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  let done: string[] = [];
+  try {
+    done = JSON.parse(localStorage.getItem(REPAIR_KEY) || '[]');
+  } catch {
+    done = [];
+  }
+  const seen = new Set(done);
+  const todo = getDb().clips.filter((c) => !seen.has(c.id) && hasWeakPreview(c)).slice(0, limit);
+  for (const c of todo) {
+    let p: Preview;
+    try {
+      p = await loadPreview(c.url!);
+    } catch {
+      continue; // falha de rede: tenta de novo na próxima abertura
+    }
+    if ((p as Preview & { error?: string }).error || !p.status) continue; // site fora do ar ou lento: tenta depois
+    seen.add(c.id);
+    try {
+      localStorage.setItem(REPAIR_KEY, JSON.stringify([...seen].slice(-2000)));
+    } catch {
+      /* armazenamento indisponível */
+    }
+    // Só aplica se a nova prévia for melhor do que o que o clipe já tem.
+    const host = hostOf(p.finalUrl || c.url);
+    const weakTitle = !p.title || p.title === host || p.title === p.finalUrl || p.title === c.url;
+    const improves = (!weakTitle && p.title !== c.title) || (!!p.image && !c.image) || resolvedUrl(c.url, p.finalUrl) !== c.url;
+    if (improves) await updateClip(c.id, (cur) => mergePreview(cur, p)).catch(() => null);
+  }
+}
+
 function celebrate(before: number) {
   if (!getSettings().whimsy) return;
   const a = levelFor(before);
@@ -52,8 +106,22 @@ export async function saveClip(partial: Partial<Clip>, opts: { preview?: Preview
   if (opts.blob) await putAttachmentBlob(clip.id, opts.blob);
   celebrate(before);
   if (clip.url && !opts.preview) {
-    loadPreview(clip.url)
-      .then((p) => updateClip(clip.id, (cur) => mergePreview(cur, p)))
+    const original = clip.url;
+    loadPreview(original)
+      .then(async (p) => {
+        // Link curto (t.co…) cujo destino já estava salvo: desfaz o clipe novo e mostra o antigo.
+        const target = resolvedUrl(original, p.finalUrl);
+        const existing = target !== original ? findDuplicate(target, clip.id) : null;
+        const cur = getDb().clipById.get(clip.id);
+        const hasUserData = !!cur && (!!cur.note || cur.tagIds.length > 0 || !!cur.folderId || !!cur.attachment || cur.edited.length > 0 || cur.pinned || cur.favorite);
+        if (existing && cur && !hasUserData) {
+          await deleteForever([clip.id]);
+          toast(`Já estava no Recorte: ${existing.title}`, { action: { label: 'Ver', run: () => selectClip(existing.id) } });
+          return;
+        }
+        if (existing) toast(`Esse link já estava salvo: ${existing.title}`, { action: { label: 'Ver', run: () => selectClip(existing.id) } });
+        await updateClip(clip.id, (c) => mergePreview(c, p));
+      })
       .catch(() => null);
   }
   return clip;

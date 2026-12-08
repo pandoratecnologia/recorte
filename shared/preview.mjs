@@ -2,9 +2,13 @@
 // Roda em Node 18+ (Vercel, Electron) e em service workers de extensão (fetch global).
 
 import { inferTypeFromUrl, typeFromSchema, typeFromOg } from './contentTypes.mjs';
+import { isShortener } from './links.mjs';
+export { isShortener, resolvedUrl } from './links.mjs';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Recorte/1.0';
+// Sites que barram navegadores desconhecidos costumam liberar os robôs de prévia das redes sociais.
+const BOT_UAS = ['facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'Twitterbot/1.0'];
 const MAX_BYTES = 1_500_000;
 const TIMEOUT_MS = 9000;
 
@@ -25,6 +29,71 @@ export function isPublicHttpUrl(raw) {
   // IPv6: loopback, ::/96 (inclui ::ffff: e IPv4 compatível), NAT64, ULA, link-local e site-local.
   if (h.includes(':') && (h.startsWith('::') || h.startsWith('64:ff9b:') || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^fe[c-f]/.test(h))) return false;
   return true;
+}
+
+/**
+ * Página intermediária que redireciona por <meta refresh> ou location.replace.
+ * - Em encurtadores (t.co, bit.ly…): vale meta refresh (inclusive em <noscript>) e redirecionamento por script.
+ * - Nos demais sites: só um <meta refresh> de primeiro nível, fora de <noscript>, em página bem pequena.
+ */
+function softRedirectTarget(html, base, { shortener = false } = {}) {
+  if (!html || html.length > 20000) return null;
+  if (!shortener && html.length > 4000) return null;
+  const scope = shortener ? html : html.replace(/<noscript\b[\s\S]*?<\/noscript>/gi, '');
+  let target = null;
+  for (const tag of scope.match(/<meta\b[^>]*>/gi) || []) {
+    const a = parseAttrs(tag);
+    if ((a['http-equiv'] || '').toLowerCase() !== 'refresh') continue;
+    const m = (a.content || '').match(/^\s*(\d*)\s*[;,]?\s*url\s*=\s*['"]?([^'"]+)/i);
+    if (m && Number(m[1] || 0) <= 5) target = m[2].trim();
+    break;
+  }
+  if (!target && shortener) {
+    for (const [, code] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+      const m =
+        code.match(/(?:^|[\s;{(])(?:window\.|document\.|top\.)?location\.(?:replace|assign)\(\s*["']([^"']+)["']\s*\)/) ||
+        code.match(/(?:^|[\s;{(])(?:window\.|document\.|top\.)?location(?:\.href)?\s*=\s*["']([^"']+)["']/);
+      if (m) {
+        target = m[1].replaceAll('\\/', '/');
+        break;
+      }
+    }
+  }
+  if (!target) return null;
+  try {
+    const u = new URL(decode(target), base);
+    return /^https?:$/.test(u.protocol) && u.toString() !== base ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const hasSocialMeta = (html) => /<meta\b[^>]*(?:property|name)\s*=\s*["']?(?:og:title|og:image|twitter:title)/i.test(html || '');
+const CHALLENGE = /<title>\s*(just a moment|attention required|access denied|verifying you are human|um momento|are you a robot)/i;
+
+/** Título legível a partir do endereço ("/2024/05/minha-materia-123.html" → "Minha materia"). */
+export function titleFromSlug(url) {
+  let parts;
+  try {
+    parts = new URL(url).pathname.split('/').filter(Boolean);
+  } catch {
+    return null;
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    let seg;
+    try {
+      seg = decodeURIComponent(parts[i]);
+    } catch {
+      seg = parts[i];
+    }
+    seg = seg.replace(/\.(?:[gs]?html?|php|aspx?|jsp)$/i, '').replace(/[-_](?:[a-z]*\d[a-z\d]{4,}|id\d+)$/i, '');
+    const words = seg.split(/[-_+]+/).filter((w) => w && !/^\d+$/.test(w) && !/^[a-z\d]{16,}$/i.test(w));
+    if (words.length >= 3) {
+      const t = words.join(' ');
+      return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+  }
+  return null;
 }
 
 export function snapshotUrl(url) {
@@ -317,13 +386,13 @@ async function guardedFetch(url, init, { allowPrivate = false } = {}) {
   throw new Error('Redirecionamentos demais');
 }
 
-async function fetchText(url, { accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', allowPrivate = false } = {}) {
+async function fetchText(url, { accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', allowPrivate = false, ua = UA, timeoutMs = TIMEOUT_MS } = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), Math.max(500, Math.min(TIMEOUT_MS, timeoutMs)));
   try {
     const { res, finalUrl } = await guardedFetch(
       url,
-      { headers: { 'user-agent': UA, accept, 'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8' }, signal: ctrl.signal },
+      { headers: { 'user-agent': ua, accept, 'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8' }, signal: ctrl.signal },
       { allowPrivate },
     );
     const type = res.headers.get('content-type') || '';
@@ -384,6 +453,8 @@ const OEMBED = [
   { test: /(^|\.)open\.spotify\.com$/, endpoint: 'https://open.spotify.com/oembed?url=' },
   { test: /(^|\.)soundcloud\.com$/, endpoint: 'https://soundcloud.com/oembed?format=json&url=' },
   { test: /(^|\.)flickr\.com$/, endpoint: 'https://www.flickr.com/services/oembed?format=json&url=' },
+  // fill: só completa o que o HTML não trouxe (o og:title do NYT é o título completo da matéria).
+  { test: /(^|\.)nytimes\.com$/, endpoint: 'https://www.nytimes.com/svc/oembed/json/?url=', fill: true },
 ];
 
 async function tryOembed(url, h) {
@@ -397,10 +468,12 @@ async function tryOembed(url, h) {
   }
   return {
     title: clean(data.title, 300) || (description ? `${data.author_name} no X` : null),
-    description,
-    author: clean(data.author_name, 120),
-    image: data.thumbnail_url || null,
+    description: description || clean(data.summary || data.description, 600),
+    author: clean(String(data.author_name || '').replace(/^by\s+/i, ''), 120),
+    image: /^https?:/.test(data.thumbnail_url || '') ? data.thumbnail_url : null,
     site: clean(data.provider_name, 80),
+    publishedAt: entry.fill && data.publication_date ? data.publication_date : null,
+    fill: !!entry.fill,
   };
 }
 
@@ -519,12 +592,43 @@ export async function fetchPreview(url, opts = {}) {
     status: 0,
   };
 
+  const allowPrivate = !!opts.allowPrivate;
+  // Prazo total da busca: cada etapa extra (redirecionamento, robô, oEmbed) só roda se sobrar tempo.
+  const deadline = Date.now() + (opts.budgetMs || 15000);
+  const left = () => deadline - Date.now();
   let page;
   try {
-    page = await fetchText(url, { allowPrivate: !!opts.allowPrivate });
+    page = await fetchText(url, { allowPrivate, timeoutMs: left() });
   } catch (err) {
     page = null;
     result.error = String(err?.message || err);
+  }
+
+  // Encurtadores como o t.co respondem 200 com uma página que redireciona via <meta refresh>/JS.
+  // Fora deles, só segue páginas que são claramente intermediárias (sem Open Graph e bem pequenas).
+  for (let i = 0; page && i < 3 && page.status < 400 && left() > 3000; i++) {
+    if (hasSocialMeta(page.text)) break;
+    const next = softRedirectTarget(page.text, page.finalUrl, { shortener: isShortener(page.finalUrl) });
+    if (!next) break;
+    const hop = await fetchText(next, { allowPrivate, timeoutMs: left() }).catch(() => null);
+    if (!hop || hop.status >= 400) break; // mantém a página anterior
+    page = hop;
+  }
+
+  // Bloqueado (403/paywall/Cloudflare) ou casca sem Open Graph: tenta como robô de prévia de rede social.
+  if (page && page.text !== undefined && /html/i.test(page.contentType || 'html')) {
+    const blockedish = [401, 403, 429, 503].includes(page.status) || CHALLENGE.test(page.text);
+    const bare = page.status < 400 && page.text && page.text.length < 150000 && !hasSocialMeta(page.text);
+    if (blockedish || (bare && left() > 6000)) {
+      for (const ua of blockedish ? BOT_UAS : BOT_UAS.slice(0, 1)) {
+        if (left() < 2500) break;
+        const alt = await fetchText(page.finalUrl || url, { allowPrivate, ua, timeoutMs: left() }).catch(() => null);
+        if (alt && alt.status < 400 && hasSocialMeta(alt.text) && !CHALLENGE.test(alt.text)) {
+          page = alt;
+          break;
+        }
+      }
+    }
   }
 
   if (page) {
@@ -601,17 +705,21 @@ export async function fetchPreview(url, opts = {}) {
   } catch {
     /* ignore */
   }
-  const special = await Promise.resolve()
+  const specialJob = Promise.resolve()
     .then(() => {
+      if (left() < 1500) return null;
       if (/reddit\.com$/.test(host)) return tryReddit(result.finalUrl);
       if (/news\.ycombinator\.com$/.test(host)) return tryHackerNews(result.finalUrl);
       if (/bsky\.app$/.test(host)) return tryBluesky(result.finalUrl);
       return tryOembed(result.finalUrl, host);
     })
     .catch(() => null);
+  let raceTimer;
+  const special = await Promise.race([specialJob, new Promise((r) => (raceTimer = setTimeout(() => r(null), Math.max(0, left()))))]);
+  clearTimeout(raceTimer);
   if (special) {
     for (const k of ['title', 'description', 'author', 'site', 'image', 'publishedAt']) {
-      if (special[k] && (!result[k] || k === 'title' || k === 'description')) result[k] = special[k];
+      if (special[k] && (!result[k] || (!special.fill && (k === 'title' || k === 'description')))) result[k] = special[k];
     }
     if (special.fields) result.fields.unshift(...special.fields);
     result.blocked = false;
@@ -625,7 +733,7 @@ export async function fetchPreview(url, opts = {}) {
   }
 
   if (!result.site && host) result.site = host;
-  if (!result.title) result.title = host || url;
+  if (!result.title) result.title = titleFromSlug(result.finalUrl) || host || url;
   if (!result.image && result.type !== 'pdf' && result.type !== 'file') result.snapshot = snapshotUrl(result.finalUrl);
   if (result.publishedAt && Number.isNaN(Date.parse(result.publishedAt))) result.publishedAt = null;
 

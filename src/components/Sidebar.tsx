@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { UpdateButton } from './UpdateButton';
 import type { Folder, Route, Section, Tag } from '../lib/types';
 import { useDb, moveToFolder, addTag, toggleLog, trashClips, deleteFolder, deleteTag, saveTag, reorderFolders, forceSync } from '../lib/db';
+import { useClipboardHistory } from '../lib/clipboardHistory';
+import { haptic } from '../lib/platform';
 import { navigate, sameRoute } from '../lib/router';
 import { useSettings, setSettings } from '../lib/settings';
 import { filterForRoute } from '../lib/search';
@@ -11,6 +13,7 @@ import { FolderEditor } from './FolderEditor';
 
 export const SECTION_META: Record<Section, { label: string; icon: string; color: string }> = {
   all: { label: 'Todos os clipes', icon: 'Library', color: '#228be6' },
+  clipboard: { label: 'Clipboard', icon: 'ClipboardList', color: '#0ca678' },
   calendar: { label: 'Calendário', icon: 'CalendarDays', color: '#e03131' },
   unsorted: { label: 'Sem organização', icon: 'Inbox', color: '#868e96' },
   notepad: { label: 'Bloco de notas', icon: 'NotebookPen', color: '#f59f00' },
@@ -25,6 +28,7 @@ const DRAG_MIME = 'application/x-recorte-clips';
 
 export function Sidebar({ route, onNavigate }: { route: Route; onNavigate?: () => void }) {
   const db = useDb();
+  const cb = useClipboardHistory();
   const s = useSettings();
   const [editing, setEditing] = useState<Folder | 'new' | null>(null);
   const [dragFolder, setDragFolder] = useState<string | null>(null);
@@ -32,7 +36,9 @@ export function Sidebar({ route, onNavigate }: { route: Route; onNavigate?: () =
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    for (const sec of Object.keys(SECTION_META) as Section[]) c[sec] = sec === 'calendar' ? 0 : filterForRoute(db.clips, { view: 'section', section: sec }, false).length;
+    for (const sec of Object.keys(SECTION_META) as Section[]) {
+      c[sec] = sec === 'calendar' ? 0 : sec === 'clipboard' ? cb.items.length : filterForRoute(db.clips, { view: 'section', section: sec }, false).length;
+    }
     for (const clip of db.clips) {
       if (clip.trashedAt) continue;
       if (clip.folderId) c['f:' + clip.folderId] = (c['f:' + clip.folderId] || 0) + 1;
@@ -40,9 +46,10 @@ export function Sidebar({ route, onNavigate }: { route: Route; onNavigate?: () =
       if (!clip.loggedAt) c['y:' + clip.type] = (c['y:' + clip.type] || 0) + 1;
     }
     return c;
-  }, [db.clips]);
+  }, [db.clips, cb.items.length]);
 
   const go = (r: Route) => {
+    haptic('selection');
     navigate(r);
     onNavigate?.();
   };

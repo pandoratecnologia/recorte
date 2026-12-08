@@ -6,12 +6,14 @@ import {
 } from '../lib/db';
 import { describeFile, refreshPreview } from '../lib/capture';
 import { hostOf } from '../lib/preview';
-import { openUrl, isDesktop } from '../lib/platform';
+import { openUrl, isDesktop, haptic } from '../lib/platform';
 import { useSettings } from '../lib/settings';
 import { CONTENT_TYPES, TYPE_BY_ID, typeFromMime } from '../../shared/contentTypes.mjs';
 import { Icon, TypeIcon, openMenu, formatBytes, formatDate, toast, confirmDialog } from './ui';
 import { copyLink, shareClip, withUndo } from './clipActions';
 import { Thumb, useAttachmentUrl, Stamp } from './ClipList';
+import { RemoteImg } from './RemoteImg';
+import { burst } from '../lib/motion';
 
 function Editable({ value, onSave, placeholder, multiline, className, label }: { value: string; onSave: (v: string) => void; placeholder: string; multiline?: boolean; className?: string; label: string }) {
   const [v, setV] = useState(value);
@@ -119,7 +121,7 @@ function QuickLook({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   }, [onClose]);
   return (
     <div className="quicklook" onClick={onClose} role="dialog" aria-label="Visualização rápida">
-      {isPdf && url ? <iframe src={url} title={clip.title} onClick={(e) => e.stopPropagation()} /> : src ? <img src={src} alt={clip.title} referrerPolicy="no-referrer" /> : null}
+      {isPdf && url ? <iframe src={url} title={clip.title} onClick={(e) => e.stopPropagation()} /> : src ? <RemoteImg src={src} alt={clip.title} /> : null}
       <button className="icon-btn ql-close" aria-label="Fechar">
         <Icon name="X" size={20} />
       </button>
@@ -215,13 +217,13 @@ export function Detail({ clip, onBack, onClose }: { clip: Clip; onBack?: () => v
             </>
           ) : (
             <>
-              <button className={`icon-btn ${clip.pinned ? 'on-orange' : ''}`} onClick={() => withUndo(togglePin([clip.id]))} aria-pressed={clip.pinned} aria-label="Fixar" title="Fixar (P)">
+              <button className={`icon-btn ${clip.pinned ? 'on-orange' : ''}`} onClick={(e) => (clip.pinned ? haptic('light') : burst(e.currentTarget, '#f76707', '#ffa94d'), withUndo(togglePin([clip.id])))} aria-pressed={clip.pinned} aria-label="Fixar" title="Fixar (P)">
                 <Icon name="Pin" size={18} />
               </button>
-              <button className={`icon-btn ${clip.favorite ? 'on-pink' : ''}`} onClick={() => withUndo(toggleFavorite([clip.id]))} aria-pressed={clip.favorite} aria-label="Favoritar" title="Favoritar (F)">
+              <button className={`icon-btn ${clip.favorite ? 'on-pink' : ''}`} onClick={(e) => (clip.favorite ? haptic('light') : burst(e.currentTarget, '#f91880', '#ffa8d8'), withUndo(toggleFavorite([clip.id])))} aria-pressed={clip.favorite} aria-label="Favoritar" title="Favoritar (F)">
                 <Icon name="Heart" size={18} fill={clip.favorite ? 'currentColor' : 'none'} />
               </button>
-              <button className={`icon-btn ${clip.loggedAt ? 'on-green' : ''}`} onClick={() => withUndo(toggleLog([clip.id]))} aria-pressed={!!clip.loggedAt} aria-label="Marcar como visto" title="Diário (L)">
+              <button className={`icon-btn ${clip.loggedAt ? 'on-green' : ''}`} onClick={(e) => (clip.loggedAt ? haptic('light') : burst(e.currentTarget, '#2f9e44', '#8ce99a', 'success'), withUndo(toggleLog([clip.id])))} aria-pressed={!!clip.loggedAt} aria-label="Marcar como visto" title="Diário (L)">
                 <Icon name="Stamp" size={18} />
               </button>
               <button className="icon-btn" onClick={() => shareClip(clip)} aria-label="Compartilhar" title="Compartilhar">

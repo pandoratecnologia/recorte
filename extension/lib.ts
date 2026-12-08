@@ -171,6 +171,18 @@ export async function readTab(tabId: number): Promise<Partial<Preview> | null> {
   }
 }
 
+async function serverPreview(url: string): Promise<Preview | null> {
+  try {
+    const cfg = await getConfig();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 17000);
+    const res = await fetch(`${cfg.appUrl.replace(/\/$/, '')}/api/preview?url=${encodeURIComponent(url)}`, { signal: ctrl.signal }).finally(() => clearTimeout(timer));
+    return res.ok ? ((await res.json()) as Preview) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Prévia completa: busca o HTML (JSON-LD etc.) e completa com o que a aba mostra. */
 export async function previewFor(url: string, tabData?: Partial<Preview> | null): Promise<Preview | null> {
   let p: Preview | null = null;
@@ -178,6 +190,12 @@ export async function previewFor(url: string, tabData?: Partial<Preview> | null)
     p = (await fetchPreview(url)) as Preview;
   } catch {
     p = null;
+  }
+  // O Chrome não deixa a extensão trocar o User-Agent; o servidor do Recorte consegue
+  // ler sites que barram navegadores (NYT etc.). Só recorre a ele quando a busca local falha.
+  if ((!p || p.blocked || !p.image) && !tabData?.image) {
+    const remote = await serverPreview(url);
+    if (remote && (!p || remote.image || (p.blocked && !remote.blocked))) p = remote;
   }
   if (!tabData) return p;
   const base: Preview = p || {

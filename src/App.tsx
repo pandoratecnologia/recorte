@@ -1,18 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Clip, Route } from './lib/types';
-import { useDb, togglePin, toggleFavorite, toggleLog, trashClips, undo, markOpened } from './lib/db';
+import { useDb, findDuplicate, togglePin, toggleFavorite, toggleLog, trashClips, undo, markOpened } from './lib/db';
 import { useLocation, navigate, selectClip } from './lib/router';
 import { useSettings, setSettings } from './lib/settings';
 import { applyTheme } from './lib/themes';
 import { filterForRoute, matchQuery, parseQuery, pinnedFirst } from './lib/search';
-import { handleDataTransfer, saveFile, saveFromText } from './lib/capture';
-import { bridge, openUrl } from './lib/platform';
+import { handleDataTransfer, repairWeakPreviews, saveFile, saveFromText } from './lib/capture';
+import { recordClipboardText } from './lib/clipboardHistory';
+import { extractUrl } from './lib/preview';
+import { bridge, haptic, openUrl } from './lib/platform';
 import { TYPE_BY_ID } from '../shared/contentTypes.mjs';
 import { Sidebar, SECTION_META, DRAG_MIME } from './components/Sidebar';
 import { ClipList } from './components/ClipList';
 import { Detail } from './components/Detail';
 import { NewClipSheet, ClipForm, type NewClipSeed } from './components/NewClip';
 import { CalendarView } from './components/Calendar';
+import { ClipboardHistoryView } from './components/ClipboardHistory';
 import { StatsView } from './components/Stats';
 import { SettingsView } from './components/Settings';
 import { ContextMenuHost, DialogHost, Icon, Toasts, TypeIcon, toast, Modal } from './components/ui';
@@ -47,6 +50,13 @@ export function App() {
   const [quickOpen, setQuickOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const route = loc.route;
+
+  // conserta, em segundo plano, clipes antigos que ficaram sem título ou imagem
+  useEffect(() => {
+    if (!db.ready) return;
+    const t = setTimeout(() => void repairWeakPreviews(), 4000);
+    return () => clearTimeout(t);
+  }, [db.ready]);
 
   // tema e tamanho do texto
   useEffect(() => {
@@ -85,9 +95,37 @@ export function App() {
       setSheet({ url: url || undefined, text, title });
       history.replaceState(null, '', location.pathname + location.hash);
     }
-    return bridge?.onNavigate((hash) => {
+    const unsubNav = bridge?.onNavigate((hash) => {
       location.hash = hash;
     });
+    const unsubQuick = bridge?.onQuickSave?.(async ({ text, image }) => {
+      try {
+        if (text) {
+          const u = extractUrl(text);
+          const dup = u ? findDuplicate(u) : null;
+          if (dup) {
+            bridge?.notify?.('Já estava no Recorte', dup.title);
+            toast(`Já estava no Recorte: ${dup.title}`, { action: { label: 'Ver', run: () => selectClip(dup.id) } });
+            return;
+          }
+          const c = await saveFromText(text);
+          bridge?.notify?.('Salvo no Recorte', c.title);
+          toast(`Salvo: ${c.title}`, { action: { label: 'Ver', run: () => selectClip(c.id) } });
+        } else if (image) {
+          const blob = await (await fetch(image)).blob();
+          const f = new File([blob], `Captura ${new Date().toLocaleString('pt-BR').replace(/[/:]/g, '-')}.png`, { type: blob.type || 'image/png' });
+          const c = await saveFile(f, f.name);
+          bridge?.notify?.('Imagem salva no Recorte', c.title);
+          toast('Imagem salva no Recorte', { action: { label: 'Ver', run: () => selectClip(c.id) } });
+        }
+      } catch (err) {
+        bridge?.notify?.('Erro ao salvar no Recorte', (err as Error).message || 'Tente de novo.');
+      }
+    });
+    return () => {
+      unsubNav?.();
+      unsubQuick?.();
+    };
   }, []);
 
   useEffect(() => setMulti(new Set()), [route]);
@@ -128,6 +166,7 @@ export function App() {
     route.view === 'section'
       ? {
           all: 'Nada salvo ainda. Cole um link com Ctrl+V, arraste algo para cá ou toque em +.',
+          clipboard: '',
           unsorted: 'Tudo organizado por aqui.',
           notepad: 'Notas sem link aparecem aqui.',
           pinned: 'Fixe clipes para eles ficarem no topo.',
@@ -175,6 +214,9 @@ export function App() {
         return;
       }
       if (isTyping(e.target) || document.querySelector('.modal, .quicklook, .menu')) return;
+      // Atalhos de lista só valem quando a lista de clipes está na tela (não no Clipboard, Estatísticas ou Ajustes).
+      const listHidden = (route.view === 'section' && (route.section === 'clipboard' || route.section === 'calendar') && !searching) || route.view === 'stats' || route.view === 'settings';
+      if (listHidden) return;
       const ids = multi.size ? [...multi] : selected ? [selected.id] : [];
       const idx = selected ? clips.findIndex((c) => c.id === selected.id) : -1;
       const step = s.viewMode === 'grid' && !mobile ? gridColumns() : 1;
@@ -213,7 +255,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [clips, selected, multi, query, mobile, s.viewMode]);
+  }, [clips, selected, multi, query, mobile, s.viewMode, route, searching]);
 
   // colar e soltar em qualquer lugar
   useEffect(() => {
@@ -230,7 +272,9 @@ export function App() {
       const text = dt.getData('text/plain');
       if (text.trim()) {
         e.preventDefault();
+        recordClipboardText(text);
         const c = await saveFromText(text);
+        haptic('success');
         toast('Clipe salvo', { action: { label: 'Ver', run: () => selectClip(c.id) } });
       }
     };
@@ -296,6 +340,17 @@ export function App() {
   const content = (() => {
     if (route.view === 'stats') return <StatsView onBack={mobile ? () => setMobilePane('sidebar') : undefined} />;
     if (route.view === 'settings') return <SettingsView onBack={mobile ? () => setMobilePane('sidebar') : undefined} />;
+    if (route.view === 'section' && route.section === 'clipboard' && !searching) {
+      return (
+        <ClipboardHistoryView
+          onBack={mobile ? () => setMobilePane('sidebar') : undefined}
+          onOpenClip={(id) => {
+            if (mobile) setMobilePane('list');
+            navigate({ view: 'section', section: 'all' }, id);
+          }}
+        />
+      );
+    }
     if (route.view === 'section' && route.section === 'calendar' && !searching) return <CalendarView onBack={mobile ? () => setMobilePane('sidebar') : undefined} />;
     const list = (
       <ClipList
@@ -345,7 +400,7 @@ export function App() {
         <button
           className={`fab fab-${s.fabPosition}`}
           style={s.fabColor ? ({ '--fab': s.fabColor } as React.CSSProperties) : undefined}
-          onClick={() => setSheet({})}
+          onClick={() => (haptic('medium'), setSheet({}))}
           aria-label="Novo clipe"
           title="Novo clipe (Ctrl+N)"
         >

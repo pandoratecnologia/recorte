@@ -493,7 +493,9 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
               checked={openAtLogin}
               onChange={async (v) => setOpenAtLogin(await bridge!.setOpenAtLogin(v))}
             />
-            <p className="muted small">Captura rápida: Ctrl+Shift+Espaço em qualquer lugar, ou clique no ícone da bandeja.</p>
+            <p className="muted small">
+              Atalhos globais: <b>Ctrl+Shift+Espaço</b> abre a captura rápida · <b>Alt+Shift+D</b> salva direto o que estiver copiado · <b>Alt+Shift+V</b> abre o histórico do clipboard.
+            </p>
             <UpdateSettings />
           </Card>
         )}
@@ -560,7 +562,15 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
               ['Ctrl+A', 'Selecionar todos'],
               ['Ctrl+,', 'Ajustes'],
               ['Esc', 'Fechar / limpar busca'],
-              ...(isDesktop ? [['Ctrl+Shift+Espaço', 'Captura rápida (global)']] : []),
+              ['Alt+Shift+R', 'Extensão: salvar página atual direto'],
+              ['Alt+Shift+C', 'Extensão: abrir popup do Recorte'],
+              ...(isDesktop
+                ? [
+                    ['Ctrl+Shift+Espaço', 'Captura rápida (global)'],
+                    ['Alt+Shift+D', 'Salvar direto do clipboard (global)'],
+                    ['Alt+Shift+V', 'Histórico do clipboard (global)'],
+                  ]
+                : []),
             ].map(([k, v]) => (
               <div key={k}>
                 <dt>
@@ -572,7 +582,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
           </dl>
         </Card>
 
-        <p className="muted small center">Recorte 1.0 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
+        <p className="muted small center">Recorte 1.0.2 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
       </div>
     </section>
   );

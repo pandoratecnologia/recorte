@@ -6,6 +6,8 @@ import { saveClip, saveFile, describeFile } from '../lib/capture';
 import { bridge, haptic } from '../lib/platform';
 import { useSettings } from '../lib/settings';
 import { CONTENT_TYPES, TYPE_BY_ID, inferTypeFromUrl, typeFromMime } from '../../shared/contentTypes.mjs';
+import { RemoteImg } from './RemoteImg';
+import { isShortener } from '../../shared/links.mjs';
 import { Icon, Modal, TypeIcon, toast, openMenu } from './ui';
 
 export type NewClipSeed = { url?: string; text?: string; title?: string; file?: File | null };
@@ -40,7 +42,7 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
   const [fromClipboard, setFromClipboard] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const url = extractUrl(input);
-  const dup = url ? findDuplicate(url) : null;
+  const dup = url ? findDuplicate(url) || (preview?.finalUrl && isShortener(url) ? findDuplicate(preview.finalUrl) : null) : null;
 
   useEffect(() => {
     if (seed.url || seed.text || seed.file) return;
@@ -173,7 +175,7 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
             {file && file.type.startsWith('image/') ? (
               <FileThumb file={file} />
             ) : img ? (
-              <img src={img} alt="" referrerPolicy="no-referrer" />
+              <RemoteImg src={img} fallback={<Icon name={tInfo.icon} size={26} />} />
             ) : (
               <Icon name={loading ? 'LoaderCircle' : tInfo.icon} size={26} className={loading ? 'spin' : ''} />
             )}

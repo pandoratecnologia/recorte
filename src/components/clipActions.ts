@@ -3,7 +3,8 @@ import {
   getDb, togglePin, toggleFavorite, toggleLog, trashClips, restoreClips, deleteForever, moveToFolder, addTag, removeTag, getOrCreateTag, undo, canUndo, updateClips,
 } from '../lib/db';
 import { refreshPreview } from '../lib/capture';
-import { openUrl } from '../lib/platform';
+import { recordClipboardText } from '../lib/clipboardHistory';
+import { haptic, openUrl } from '../lib/platform';
 import { CONTENT_TYPES } from '../../shared/contentTypes.mjs';
 import { toast, confirmDialog, promptDialog, type MenuItem } from './ui';
 
@@ -17,6 +18,8 @@ export function withUndo(p: Promise<unknown>) {
 export async function copyLink(c: Clip) {
   const text = c.url || c.note || c.title;
   await navigator.clipboard.writeText(text);
+  recordClipboardText(text);
+  haptic('light');
   toast(c.url ? 'Link copiado' : 'Texto copiado');
 }
 

@@ -6,7 +6,7 @@ import type { Route, Section } from './types';
 
 export type Location = { route: Route; clipId: string | null; newClip: { url?: string; text?: string; title?: string } | null; query: string };
 
-const SECTIONS: Section[] = ['all', 'calendar', 'unsorted', 'notepad', 'pinned', 'favorites', 'recents', 'logbook', 'trash'];
+const SECTIONS: Section[] = ['all', 'clipboard', 'calendar', 'unsorted', 'notepad', 'pinned', 'favorites', 'recents', 'logbook', 'trash'];
 
 export function parseHash(hash: string): Location {
   const raw = hash.replace(/^#\/?/, '');

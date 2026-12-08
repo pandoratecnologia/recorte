@@ -1,4 +1,4 @@
-import { fetchPreview, isPublicHttpUrl, snapshotUrl } from '../shared/preview.mjs';
+import { fetchPreview, isPublicHttpUrl, resolvedUrl, snapshotUrl } from '../shared/preview.mjs';
 import { inferTypeFromUrl } from '../shared/contentTypes.mjs';
 
 // POST /api/save  { key, url }  (ou { key, text } com um link no meio do texto)
@@ -129,9 +129,9 @@ export default async function handler(req, res) {
 
   let preview = null;
   if (url && isPublicHttpUrl(url)) {
-    preview = await withTimeout(fetchPreview(url), 8000).catch(() => null);
+    preview = await withTimeout(fetchPreview(url, { budgetMs: 7000 }), 8000).catch(() => null);
   }
-  const clip = buildClip({ url, note, title }, preview);
+  const clip = buildClip({ url: preview ? resolvedUrl(url, preview.finalUrl) : url, note, title }, preview);
 
   let r;
   try {

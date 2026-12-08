@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   sections: {
     all: true,
+    clipboard: true,
     calendar: true,
     unsorted: true,
     notepad: true,

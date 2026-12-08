@@ -66,8 +66,29 @@ export type Tag = {
 export type Kind = 'clip' | 'folder' | 'tag';
 export type Entity = Clip | Folder | Tag;
 
+export type ClipboardKind = 'link' | 'text' | 'image' | 'color' | 'code';
+
+export type ClipboardEntry = {
+  id: string;
+  kind: ClipboardKind;
+  text: string;
+  image: string | null;
+  width?: number;
+  height?: number;
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+  count: number;
+};
+
+export type ClipboardState = {
+  items: ClipboardEntry[];
+  paused: boolean;
+};
+
 export type Section =
   | 'all'
+  | 'clipboard'
   | 'calendar'
   | 'unsorted'
   | 'notepad'
