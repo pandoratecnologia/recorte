@@ -78,12 +78,33 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return reply(405, 'Use POST com { key, url }.');
   if (!SUPABASE_URL || !SUPABASE_KEY) return reply(500, 'O servidor do Recorte está sem o Supabase configurado.');
 
-  const body = readBody(req);
-  const key = str(body.key || req.headers['x-recorte-key']);
-  const raw = str(body.url) || str(body.text);
+  // Nomes de campo sem diferenciar maiúsculas (o Atalhos às vezes capitaliza: "Url", "Key").
+  const body = Object.fromEntries(Object.entries(readBody(req)).map(([k, v]) => [k.trim().toLowerCase(), v]));
+  const query = req.query || {};
+  const key = str(body.key || body.chave || req.headers['x-recorte-key'] || query.key);
+  let raw = str(body.url) || str(body.link) || str(body.text) || str(body.texto) || str(body.input) || str(body.entrada) || str(query.url);
+  if (!raw) {
+    // Último recurso: qualquer outro campo de texto que traga um link.
+    for (const [k, v] of Object.entries(body)) {
+      if (['key', 'chave', 'title'].includes(k)) continue;
+      const s = str(v);
+      if (s && extractUrl(s)) {
+        raw = s;
+        break;
+      }
+    }
+  }
   const title = str(body.title).slice(0, 300);
   if (!key) return reply(401, 'Falta a chave do atalho. Gere em Recorte → Ajustes → Atalho do iPhone.');
-  if (!raw) return reply(400, 'Nada para salvar: compartilhe um link ou um texto.');
+  if (!raw) {
+    const fields = Object.keys(body).filter((k) => k !== 'key' && k !== 'chave');
+    return reply(
+      400,
+      fields.length
+        ? `Nada para salvar: o campo url chegou vazio (campos recebidos: ${fields.join(', ')}). Confira se o valor de url é a variável Entrada de Atalho.`
+        : 'Nada para salvar: falta o campo url no corpo JSON do atalho, com a variável Entrada de Atalho.',
+    );
+  }
 
   const url = extractUrl(raw);
   // Texto sem link vira nota; texto com link guarda o restante como nota do clipe.
