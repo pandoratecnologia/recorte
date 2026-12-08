@@ -30,6 +30,16 @@ npm run icons            # regenera os ícones a partir de public/icon.svg
 3. Copie a URL e a chave anon (Project Settings → API) para o `.env` (veja `.env.example`) **ou** cole em Ajustes → Conta e sincronização → Servidor Supabase, no app e na extensão.
 4. Para entrar logo após criar a conta, desative "Confirm email" em Authentication → Providers → Email, ou confirme pelo e-mail.
 
+## Atalho do iPhone (salvar pelo Compartilhar)
+
+O iOS não deixa um site instalado aparecer no Compartilhar, então o Recorte usa um Atalho da Apple:
+
+1. Rode `supabase/atalho-iphone.sql` no SQL Editor do Supabase (uma vez).
+2. No app, entre na conta e abra **Ajustes → Atalho do iPhone → Gerar chave do atalho**.
+3. Siga o passo a passo que aparece no cartão para montar o atalho **Salvar no Recorte** no app Atalhos.
+
+O atalho envia o link para `/api/save`, que confere a chave, busca título, imagem e tipo, e grava o clipe direto na biblioteca. O Supabase guarda só o hash da chave.
+
 ## Publicar na Vercel
 
 Versão publicada: https://recorte-iota.vercel.app. Instalador do Windows e extensão do Chrome: aba Releases do repositório.

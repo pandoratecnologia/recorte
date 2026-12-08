@@ -5,6 +5,22 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "headers": [
-    { "source": "/sw.js", "headers": [{ "key": "cache-control", "value": "no-cache" }] }
-  ]
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "cache-control",
+          "value": "no-cache"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/save.js": {
+      "maxDuration": 20
+    },
+    "api/preview.js": {
+      "maxDuration": 20
+    }
+  }
 }

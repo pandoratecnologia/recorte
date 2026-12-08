@@ -22,7 +22,8 @@ export function isPublicHttpUrl(raw) {
   if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.)/.test(h)) return false;
   if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return false;
   if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h)) return false;
-  if (h.includes(':') && (h === '::1' || h === '::' || /^f[cd]/.test(h) || h.startsWith('fe80') || h.startsWith('::ffff:'))) return false;
+  // IPv6: loopback, ::/96 (inclui ::ffff: e IPv4 compatível), NAT64, ULA, link-local e site-local.
+  if (h.includes(':') && (h.startsWith('::') || h.startsWith('64:ff9b:') || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || /^fe[c-f]/.test(h))) return false;
   return true;
 }
 
@@ -281,19 +282,55 @@ function pickLdNode(nodes) {
   return strong || ranked.find((x) => x.t === 'article' || x.t === 'video') || ranked.find((x) => x.t === 'place') || null;
 }
 
-async function fetchText(url, { accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8' } = {}) {
+// ---------- busca segura ----------
+// No servidor (Node), cada salto de redirecionamento é conferido e o nome do host
+// precisa resolver só para IPs públicos. Na extensão e no app do Windows o fetch normal basta.
+const IS_SERVER = typeof process !== 'undefined' && !!process.versions?.node && !process.versions?.electron;
+const DNS_MODULE = 'node:dns';
+let dnsPromises = null;
+
+async function resolvesPublic(hostname) {
+  const h = hostname.replace(/^\[|\]$/g, '');
+  if (/^[\d.]+$/.test(h) || h.includes(':')) return true; // IP literal: isPublicHttpUrl já conferiu
+  dnsPromises ||= (await import(/* @vite-ignore */ DNS_MODULE)).promises;
+  const addrs = await dnsPromises.lookup(h, { all: true, verbatim: true });
+  return addrs.length > 0 && addrs.every((a) => isPublicHttpUrl(a.family === 6 ? `http://[${a.address}]/` : `http://${a.address}/`));
+}
+
+async function guardedFetch(url, init, { allowPrivate = false } = {}) {
+  if (allowPrivate || !IS_SERVER) {
+    const res = await fetch(url, { ...init, redirect: 'follow' });
+    return { res, finalUrl: res.url || url };
+  }
+  let current = url;
+  for (let hop = 0; hop < 6; hop++) {
+    if (!isPublicHttpUrl(current) || !(await resolvesPublic(new URL(current).hostname))) throw new Error('Endereço não público bloqueado');
+    const res = await fetch(current, { ...init, redirect: 'manual' });
+    const location = res.headers.get('location');
+    if (res.status >= 300 && res.status < 400 && location) {
+      res.body?.cancel?.().catch?.(() => {});
+      current = new URL(location, current).toString();
+      continue;
+    }
+    return { res, finalUrl: current };
+  }
+  throw new Error('Redirecionamentos demais');
+}
+
+async function fetchText(url, { accept = 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8', allowPrivate = false } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url, {
-      headers: { 'user-agent': UA, accept, 'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8' },
-      redirect: 'follow',
-      signal: ctrl.signal,
-    });
+    const { res, finalUrl } = await guardedFetch(
+      url,
+      { headers: { 'user-agent': UA, accept, 'accept-language': 'pt-BR,pt;q=0.9,en;q=0.8' }, signal: ctrl.signal },
+      { allowPrivate },
+    );
     const type = res.headers.get('content-type') || '';
     const len = Number(res.headers.get('content-length') || 0);
     if (!/html|xml|json|text\/plain/i.test(type)) {
-      return { status: res.status, finalUrl: res.url || url, contentType: type, contentLength: len, text: '' };
+      res.body?.cancel?.().catch?.(() => {});
+      return { status: res.status, finalUrl, contentType: type, contentLength: len, text: '' };
     }
     const reader = res.body?.getReader();
     let received = 0;
@@ -323,7 +360,7 @@ async function fetchText(url, { accept = 'text/html,application/xhtml+xml;q=0.9,
     } catch {
       text = new TextDecoder('utf-8').decode(buf);
     }
-    return { status: res.status, finalUrl: res.url || url, contentType: type, contentLength: len, text };
+    return { status: res.status, finalUrl, contentType: type, contentLength: len, text };
   } finally {
     clearTimeout(timer);
   }
@@ -484,7 +521,7 @@ export async function fetchPreview(url, opts = {}) {
 
   let page;
   try {
-    page = await fetchText(url);
+    page = await fetchText(url, { allowPrivate: !!opts.allowPrivate });
   } catch (err) {
     page = null;
     result.error = String(err?.message || err);
@@ -604,10 +641,10 @@ export async function checkLink(url) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    let res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: ctrl.signal, headers: { 'user-agent': UA } });
+    let { res } = await guardedFetch(url, { method: 'HEAD', signal: ctrl.signal, headers: { 'user-agent': UA } });
     if (res.status === 405 || res.status === 403) {
-      res = await fetch(url, { method: 'GET', redirect: 'follow', signal: ctrl.signal, headers: { 'user-agent': UA } });
-      res.body?.cancel?.();
+      ({ res } = await guardedFetch(url, { method: 'GET', signal: ctrl.signal, headers: { 'user-agent': UA } }));
+      res.body?.cancel?.().catch?.(() => {});
     }
     return { ok: res.status < 400 || res.status === 429 || res.status === 403, status: res.status };
   } catch {

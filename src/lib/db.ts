@@ -66,6 +66,34 @@ const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('
 const mapFor = (kind: Kind) => (kind === 'clip' ? clips : kind === 'folder' ? folders : tags) as Map<string, Entity>;
 const keyOf = (kind: Kind, id: string) => `${kind}:${id}`;
 const now = () => new Date().toISOString();
+/** Carimbo de edição sempre depois da versão anterior, mesmo com o relógio do aparelho atrasado
+ *  em relação ao do servidor (clipes do Atalho do iPhone nascem com a hora do Supabase). */
+const bump = (prev?: string) => {
+  const t = now();
+  return prev && prev >= t ? new Date(Date.parse(prev) + 1).toISOString() : t;
+};
+
+const isWebUrl = (u: unknown): u is string => typeof u === 'string' && /^https?:\/\//i.test(u);
+const asArray = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/** Garante o formato de um clipe que veio da nuvem (outro aparelho, extensão ou atalho). */
+function sanitizeClip(raw: Clip): Clip {
+  const c = { ...raw } as Clip;
+  c.url = isWebUrl(c.url) ? c.url : null;
+  // Capas escolhidas pelo usuário ficam como data URL de imagem; o resto precisa ser http(s).
+  const isImage = (u: unknown) => isWebUrl(u) || (typeof u === 'string' && /^data:image\/(png|jpe?g|webp|gif|avif);base64,/i.test(u));
+  for (const k of ['image', 'snapshot', 'favicon'] as const) if (c[k] != null && !isImage(c[k])) c[k] = null;
+  c.title = typeof c.title === 'string' ? c.title : String(c.title ?? '');
+  c.description = typeof c.description === 'string' ? c.description : '';
+  c.note = typeof c.note === 'string' ? c.note : '';
+  c.type = typeof c.type === 'string' && c.type ? c.type : c.url ? 'website' : 'note';
+  c.tagIds = asArray<string>(c.tagIds).filter((x) => typeof x === 'string');
+  c.edited = asArray<string>(c.edited).filter((x) => typeof x === 'string');
+  c.fields = asArray<Clip['fields'][number]>(c.fields).filter((f) => f && typeof f.label === 'string' && typeof f.value === 'string');
+  for (const k of ['pinned', 'favorite', 'typeLocked', 'broken', 'blocked'] as const) c[k] = c[k] === true;
+  if (c.attachment && typeof c.attachment !== 'object') c.attachment = null;
+  return c;
+}
 
 function buildSnapshot(): Snapshot {
   const c = [...clips.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -220,7 +248,7 @@ async function applyRows(rows: Row[]) {
       continue;
     }
     if (local && local.updatedAt >= row.updated_at && !pending) continue;
-    map.set(row.id, row.data);
+    map.set(row.id, row.kind === 'clip' ? sanitizeClip(row.data as Clip) : row.data);
     changed[row.kind].push(row.id);
     delete outbox[row.id];
   }
@@ -397,7 +425,7 @@ async function uploadPendingBlobs() {
     const path = `${sync.userId}/${c.id}/${safe}`;
     const { error } = await sb.storage.from(ATTACHMENT_BUCKET).upload(path, blob, { upsert: true, contentType: c.attachment.mime || undefined });
     if (error) throw error;
-    const updated = { ...c, attachment: { ...c.attachment, path }, updatedAt: now() };
+    const updated = { ...c, attachment: { ...c.attachment, path }, updatedAt: bump(c.updatedAt) };
     clips.set(c.id, updated);
     await set(keyOf('clip', c.id), updated, itemsStore);
     outbox[c.id] = { kind: 'clip' };
@@ -443,7 +471,7 @@ export async function undo() {
   const u = lastUndo;
   if (!u) return;
   lastUndo = null;
-  for (const c of u.before) clips.set(c.id, { ...c, updatedAt: now() });
+  for (const c of u.before) clips.set(c.id, { ...c, updatedAt: bump(clips.get(c.id)?.updatedAt) });
   await persist('clip', u.before.map((c) => c.id));
 }
 
@@ -494,7 +522,7 @@ export async function updateClip(id: string, patch: Partial<Clip> | ((c: Clip) =
   const c = clips.get(id);
   if (!c) return;
   const p = typeof patch === 'function' ? patch(c) : patch;
-  clips.set(id, { ...c, ...p, updatedAt: now() });
+  clips.set(id, { ...c, ...p, updatedAt: bump(c.updatedAt) });
   await persist('clip', [id]);
 }
 
@@ -505,7 +533,7 @@ export async function updateClips(ids: string[], patch: (c: Clip) => Partial<Cli
     const c = clips.get(id);
     if (!c) continue;
     before.push(c);
-    clips.set(id, { ...c, ...patch(c), updatedAt: t });
+    clips.set(id, { ...c, ...patch(c), updatedAt: t > c.updatedAt ? t : bump(c.updatedAt) });
   }
   if (undoLabel) lastUndo = { label: undoLabel, before };
   await persist('clip', before.map((c) => c.id));
@@ -576,7 +604,7 @@ export async function saveFolder(folder: Partial<Folder> & { name: string }) {
   const t = now();
   const existing = folder.id ? folders.get(folder.id) : undefined;
   const f: Folder = existing
-    ? { ...existing, ...folder, updatedAt: t }
+    ? { ...existing, ...folder, updatedAt: bump(existing.updatedAt) }
     : { id: uid(), color: '#228be6', icon: 'Folder', sort: folders.size, createdAt: t, updatedAt: t, ...folder };
   folders.set(f.id, f);
   await persist('folder', [f.id]);
@@ -594,7 +622,7 @@ export async function reorderFolders(orderedIds: string[]) {
   const t = now();
   orderedIds.forEach((id, i) => {
     const f = folders.get(id);
-    if (f) folders.set(id, { ...f, sort: i, updatedAt: t });
+    if (f) folders.set(id, { ...f, sort: i, updatedAt: t > f.updatedAt ? t : bump(f.updatedAt) });
   });
   await persist('folder', orderedIds);
 }
@@ -616,7 +644,7 @@ export async function getOrCreateTag(name: string) {
 }
 
 export async function saveTag(tag: Tag) {
-  tags.set(tag.id, { ...tag, updatedAt: now() });
+  tags.set(tag.id, { ...tag, updatedAt: bump(tags.get(tag.id)?.updatedAt) });
   await persist('tag', [tag.id]);
 }
 
@@ -693,7 +721,7 @@ export async function importLibrary(json: string) {
       if (!e?.id) continue;
       const cur = map.get(e.id);
       if (!cur || cur.updatedAt < e.updatedAt) {
-        map.set(e.id, e);
+        map.set(e.id, kind === 'clip' ? sanitizeClip(e as unknown as Clip) : e);
         ids.push(e.id);
       }
     }

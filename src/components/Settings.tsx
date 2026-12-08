@@ -3,6 +3,7 @@ import { useDb, signIn, signUp, signOut, forceSync, reuploadLibrary, reconnect, 
 import { useSettings, setSettings, type SwipeAction } from '../lib/settings';
 import { THEMES, COLOR_PACKS } from '../lib/themes';
 import { supabaseConfig } from '../lib/supabase';
+import { SAVE_ENDPOINT, createShortcutKey, revokeShortcutKey, shortcutState } from '../lib/shortcutKey';
 import { checkLink } from '../lib/preview';
 import { bridge, isDesktop } from '../lib/platform';
 import type { Section } from '../lib/types';
@@ -169,6 +170,144 @@ function Account() {
   );
 }
 
+async function copyText(text: string, done: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done);
+  } catch {
+    toast('Não consegui copiar. Selecione e copie manualmente.', { tone: 'error' });
+  }
+}
+
+function ShortcutCard() {
+  const db = useDb();
+  const [key, setKey] = useState<string | null>(null);
+  const [exists, setExists] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const cloud = db.sync.mode === 'cloud';
+  const account = cloud ? db.sync.email : null;
+
+  useEffect(() => {
+    setKey(null);
+    setExists(null);
+    setLoadError(null);
+    if (!account) return;
+    let alive = true;
+    shortcutState()
+      .then((st) => {
+        if (!alive) return;
+        setExists(st.active);
+        setKey(st.key);
+      })
+      .catch((err) => alive && setLoadError((err as Error).message));
+    return () => {
+      alive = false;
+    };
+  }, [account, attempt]);
+
+  const generate = async () => {
+    if (exists && !(await confirmDialog({ title: 'Gerar uma chave nova?', message: 'A chave atual para de funcionar. Depois troque a chave no atalho do iPhone.', confirmLabel: 'Gerar' }))) return;
+    setBusy(true);
+    try {
+      setKey(await createShortcutKey());
+      setExists(true);
+      toast('Chave gerada');
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async () => {
+    if (!(await confirmDialog({ title: 'Desligar o atalho?', message: 'O atalho do iPhone para de salvar até você gerar uma chave nova.', confirmLabel: 'Desligar', danger: true }))) return;
+    setBusy(true);
+    try {
+      await revokeShortcutKey();
+      setKey(null);
+      setExists(false);
+      toast('Atalho desligado');
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card title="Atalho do iPhone" icon="Smartphone">
+      <p className="muted">Salve links pelo botão Compartilhar do iPhone e do iPad, sem abrir o Recorte. O clipe chega com título, imagem e tipo.</p>
+      {!cloud ? (
+        <p className="muted small">Entre na sua conta para usar o atalho.</p>
+      ) : (
+        <>
+          {loadError && (
+            <div className="row-gap wrap">
+              <p className="muted small">Não consegui ver o estado do atalho: {loadError}</p>
+              <button className="btn ghost" onClick={() => setAttempt((n) => n + 1)}>
+                <Icon name="RefreshCw" size={15} /> Tentar de novo
+              </button>
+            </div>
+          )}
+          {key ? (
+            <div className="stack">
+              <label className="field-label" htmlFor="shortcut-key">Sua chave</label>
+              <input id="shortcut-key" className="mono-field" readOnly value={key} onFocus={(e) => e.currentTarget.select()} />
+              <div className="row-gap wrap">
+                <button className="btn primary" onClick={() => copyText(key, 'Chave copiada')}>
+                  <Icon name="Copy" size={15} /> Copiar chave
+                </button>
+                <button className="btn" onClick={() => copyText(SAVE_ENDPOINT, 'Endereço copiado')}>
+                  <Icon name="Link" size={15} /> Copiar endereço
+                </button>
+              </div>
+              <p className="muted small">Trate a chave como uma senha: quem tiver a chave consegue salvar clipes na sua biblioteca. Não compartilhe o atalho já montado.</p>
+            </div>
+          ) : exists ? (
+            <p className="muted small">O atalho está ligado, mas a chave foi gerada em outro aparelho e só aparece lá. Se precisar dela aqui, gere uma nova.</p>
+          ) : null}
+          <div className="row-gap wrap">
+            <button className={key ? 'btn ghost' : 'btn primary'} disabled={busy || exists === null} onClick={generate}>
+              <Icon name="KeyRound" size={15} /> {exists ? 'Gerar chave nova' : 'Gerar chave do atalho'}
+            </button>
+            {exists && (
+              <button className="btn ghost" disabled={busy} onClick={revoke}>
+                <Icon name="Ban" size={15} /> Desligar atalho
+              </button>
+            )}
+          </div>
+          <details className="adv" open={exists === false || !!key}>
+            <summary>Como montar o atalho</summary>
+            <ol className="steps">
+              <li>No iPhone, abra o app <b>Atalhos</b>, toque em <b>+</b> e dê o nome <b>Salvar no Recorte</b>.</li>
+              <li>
+                Toque em <b>ⓘ</b> para abrir os detalhes, ative <b>Mostrar ao Compartilhar</b> e toque em <b>OK</b>. No bloco <b>Receber</b> que aparece no topo, toque no tipo
+                de entrada e deixe marcados só <b>URLs</b> e <b>Texto</b>. Em “Se não houver entrada”, escolha <b>Obter Área de Transferência</b>.
+              </li>
+              <li>
+                Adicione a ação <b>Obter Conteúdo do URL</b>. Se o campo do endereço já vier com uma variável, apague e cole: <code>{SAVE_ENDPOINT}</code>
+              </li>
+              <li>
+                Toque em <b>Mostrar Mais</b> na ação. Em <b>Método</b>, escolha <b>POST</b>. Em <b>Pedir Corpo</b>, escolha <b>JSON</b> e adicione dois campos do tipo Texto:{' '}
+                <code>key</code> com a sua chave e <code>url</code> com a variável <b>Entrada de Atalho</b> (toque no campo e escolha na barra acima do teclado).
+              </li>
+              <li>
+                Adicione a ação <b>Mostrar Notificação</b> com <b>Conteúdo do URL</b>. Ela avisa “Salvo no Recorte” com o título do link.
+              </li>
+              <li>
+                Pronto. Em qualquer app, toque em Compartilhar e role até o fim da lista para achar <b>Salvar no Recorte</b>. Na primeira vez, o iPhone pergunta se o atalho pode
+                enviar dados para <code>{new URL(SAVE_ENDPOINT).host}</code>: toque em <b>Permitir Sempre</b>.
+              </li>
+            </ol>
+          </details>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export function SettingsView({ onBack }: { onBack?: () => void }) {
   const s = useSettings();
   const [openAtLogin, setOpenAtLogin] = useState(false);
@@ -201,6 +340,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
       </header>
       <div className="page-scroll settings">
         <Account />
+        <ShortcutCard />
 
         <Card title="Aparência" icon="Palette">
           <Segmented

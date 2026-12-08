@@ -45,6 +45,7 @@ export function haptic(ms = 8) {
 }
 
 export function openUrl(url: string) {
+  if (!/^(https?:|mailto:)/i.test(url)) return; // nunca javascript:, data:, file: etc.
   if (bridge) bridge.openExternal(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }

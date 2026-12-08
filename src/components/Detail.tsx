@@ -174,7 +174,7 @@ export function Detail({ clip, onBack, onClose }: { clip: Clip; onBack?: () => v
   };
 
   const verifyAccess = () => {
-    if (!clip.url) return;
+    if (!clip.url || !/^https?:\/\//i.test(clip.url)) return;
     const w = window.open(clip.url, 'recorte-verify', 'width=900,height=760');
     toast('Passe pela verificação do site e feche a janela. Depois eu busco a prévia de novo.');
     const timer = setInterval(() => {
