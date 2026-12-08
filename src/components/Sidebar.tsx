@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { UpdateButton } from './UpdateButton';
 import type { Folder, Route, Section, Tag } from '../lib/types';
 import { useDb, moveToFolder, addTag, toggleLog, trashClips, deleteFolder, deleteTag, saveTag, reorderFolders, forceSync } from '../lib/db';
 import { navigate, sameRoute } from '../lib/router';
@@ -79,7 +80,9 @@ export function Sidebar({ route, onNavigate }: { route: Route; onNavigate?: () =
         <Logo />
         <span>Recorte</span>
         {db.sync.syncing && <Icon name="LoaderCircle" size={14} className="spin" aria-label="Sincronizando" />}
-        <button className="icon-btn ml-auto" onClick={() => go({ view: 'settings' })} aria-label="Ajustes" title="Ajustes (Ctrl+,)">
+        <span className="ml-auto" />
+        <UpdateButton />
+        <button className="icon-btn" onClick={() => go({ view: 'settings' })} aria-label="Ajustes" title="Ajustes (Ctrl+,)">
           <Icon name="Settings2" size={17} />
         </button>
       </div>

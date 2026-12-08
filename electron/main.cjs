@@ -1,8 +1,9 @@
 // Recorte para Windows: janela principal, ícone na bandeja com captura rápida,
 // atalho global, links recorte:// e prévias buscadas direto pelo app (sem CORS).
 
-const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, clipboard, shell, protocol, net, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, Notification, globalShortcut, ipcMain, clipboard, shell, protocol, net, nativeImage, screen } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 
 const DEV = process.argv.includes('--dev');
@@ -49,7 +50,7 @@ function createMain() {
     minHeight: 520,
     title: 'Recorte',
     icon: path.join(__dirname, '..', 'build', 'icon.png'),
-    backgroundColor: '#f6f1e7',
+    backgroundColor: '#eef1ec',
     autoHideMenuBar: true,
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: true },
@@ -109,7 +110,7 @@ function createQuick() {
     resizable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
-    backgroundColor: '#fbf8f1',
+    backgroundColor: '#f6f7f4',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
   });
   quick.loadURL(appUrl('#/quick'));
@@ -134,28 +135,114 @@ function toggleQuick() {
   quick.focus();
 }
 
+function trayMenu() {
+  const update =
+    updateState.status === 'ready'
+      ? { label: `Reiniciar e atualizar para a versão ${updateState.version}`, click: installUpdate }
+      : updateState.status === 'downloading'
+        ? { label: `Baixando atualização… ${updateState.progress}%`, enabled: false }
+        : { label: 'Procurar atualizações', enabled: updateState.status !== 'unsupported' && updateState.status !== 'checking', click: () => checkForUpdates() };
+  return Menu.buildFromTemplate([
+    { label: 'Captura rápida', accelerator: QUICK_SHORTCUT, click: toggleQuick },
+    { label: 'Abrir o Recorte', click: () => showMain() },
+    { label: 'Novo clipe', click: () => showMain('#/new') },
+    { label: 'Buscar', click: () => showMain('#/search') },
+    { type: 'separator' },
+    {
+      label: 'Abrir ao iniciar o Windows',
+      type: 'checkbox',
+      checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }),
+    },
+    update,
+    { type: 'separator' },
+    { label: `Recorte ${app.getVersion()}`, enabled: false },
+    { label: 'Sair', click: () => ((quitting = true), app.quit()) },
+  ]);
+}
+
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img.resize({ width: 16, height: 16 }));
   tray.setToolTip('Recorte: clique para capturar');
   tray.on('click', toggleQuick);
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Captura rápida', accelerator: QUICK_SHORTCUT, click: toggleQuick },
-      { label: 'Abrir o Recorte', click: () => showMain() },
-      { label: 'Novo clipe', click: () => showMain('#/new') },
-      { label: 'Buscar', click: () => showMain('#/search') },
-      { type: 'separator' },
-      {
-        label: 'Abrir ao iniciar o Windows',
-        type: 'checkbox',
-        checked: app.getLoginItemSettings().openAtLogin,
-        click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] }),
-      },
-      { type: 'separator' },
-      { label: 'Sair', click: () => ((quitting = true), app.quit()) },
-    ]),
-  );
+  tray.setContextMenu(trayMenu());
+}
+
+// ---------- atualizações ----------
+// O app procura versões novas na página de releases do GitHub, baixa em segundo
+// plano e avisa a interface. A instalação só acontece quando a pessoa pede
+// (ou ao sair do app, se a atualização já estiver baixada).
+
+const UPDATE_EVERY_MS = 4 * 60 * 60 * 1000;
+let updater = null;
+let updateState = { status: 'idle', current: app.getVersion(), version: null, progress: 0, error: null, checkedAt: null };
+
+function logUpdate(line) {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'atualizacoes.log'), `${new Date().toISOString()} ${line}\n`);
+  } catch {
+    /* sem log */
+  }
+}
+
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch };
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('update-state', updateState);
+  if (tray) tray.setContextMenu(trayMenu());
+}
+
+function friendlyUpdateError(err) {
+  const msg = String(err?.message || err || '');
+  logUpdate(`erro: ${msg.split('\n')[0]}`);
+  if (/ENOTFOUND|ETIMEDOUT|ECONNRE|EAI_AGAIN|net::ERR_(INTERNET|NAME|CONNECTION|NETWORK|TIMED)/i.test(msg)) return 'Sem conexão com a internet.';
+  if (/404|latest\.yml/i.test(msg)) return 'Nenhuma versão publicada para atualização automática.';
+  return 'Não consegui procurar atualizações agora.';
+}
+
+function initUpdater() {
+  if (!app.isPackaged) return setUpdateState({ status: 'unsupported' });
+  try {
+    ({ autoUpdater: updater } = require('electron-updater'));
+  } catch (err) {
+    logUpdate(`electron-updater indisponível: ${err}`);
+    return setUpdateState({ status: 'unsupported' });
+  }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.logger = { info: (m) => logUpdate(String(m)), warn: (m) => logUpdate(`aviso: ${m}`), error: (m) => logUpdate(`erro: ${m}`), debug: () => {} };
+  updater.on('checking-for-update', () => setUpdateState({ status: 'checking', error: null }));
+  updater.on('update-not-available', () => setUpdateState({ status: 'latest', checkedAt: Date.now() }));
+  updater.on('update-available', (info) => setUpdateState({ status: 'downloading', version: info.version, progress: 0, checkedAt: Date.now() }));
+  updater.on('download-progress', (p) => setUpdateState({ status: 'downloading', progress: Math.max(0, Math.min(99, Math.round(p.percent || 0))) }));
+  updater.on('update-downloaded', (info) => {
+    setUpdateState({ status: 'ready', version: info.version, progress: 100 });
+    if (Notification.isSupported()) {
+      const n = new Notification({ title: 'Atualização do Recorte pronta', body: `A versão ${info.version} foi baixada. Clique em Atualizar no app para reiniciar.` });
+      n.on('click', () => showMain());
+      n.show();
+    }
+  });
+  updater.on('error', (err) => setUpdateState({ status: 'error', error: friendlyUpdateError(err) }));
+  setTimeout(() => checkForUpdates(), 8000);
+  setInterval(() => checkForUpdates(), UPDATE_EVERY_MS);
+}
+
+async function checkForUpdates() {
+  if (!updater || ['checking', 'downloading', 'ready'].includes(updateState.status)) return updateState;
+  try {
+    await updater.checkForUpdates();
+  } catch (err) {
+    setUpdateState({ status: 'error', error: friendlyUpdateError(err) });
+  }
+  return updateState;
+}
+
+function installUpdate() {
+  if (!updater || updateState.status !== 'ready') return;
+  quitting = true;
+  // Instala sem perguntas e abre o Recorte de novo no fim.
+  setImmediate(() => updater.quitAndInstall(true, true));
 }
 
 // ---------- IPC ----------
@@ -174,6 +261,9 @@ ipcMain.handle('set-open-at-login', (_e, v) => {
   return app.getLoginItemSettings().openAtLogin;
 });
 ipcMain.on('close-quick', () => quick?.hide());
+ipcMain.handle('update:get', () => updateState);
+ipcMain.handle('update:check', () => checkForUpdates());
+ipcMain.on('update:install', () => installUpdate());
 ipcMain.on('open-main', (_e, hash) => {
   quick?.hide();
   showMain(typeof hash === 'string' ? hash : undefined);
@@ -196,6 +286,7 @@ app.whenReady().then(() => {
   createMain();
   createTray();
   globalShortcut.register(QUICK_SHORTCUT, toggleQuick);
+  initUpdater();
 
   const link = process.argv.find((a) => a.startsWith('recorte://'));
   if (link) main.webContents.once('did-finish-load', () => main.webContents.send('navigate', hashFromLink(link)));

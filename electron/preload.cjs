@@ -11,6 +11,14 @@ contextBridge.exposeInMainWorld('recorte', {
   setOpenAtLogin: (v) => ipcRenderer.invoke('set-open-at-login', v),
   closeQuick: () => ipcRenderer.send('close-quick'),
   openMain: (hash) => ipcRenderer.send('open-main', hash),
+  getUpdateState: () => ipcRenderer.invoke('update:get'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdateState: (cb) => {
+    const fn = (_e, state) => cb(state);
+    ipcRenderer.on('update-state', fn);
+    return () => ipcRenderer.removeListener('update-state', fn);
+  },
   onNavigate: (cb) => {
     const fn = (_e, hash) => cb(hash);
     ipcRenderer.on('navigate', fn);

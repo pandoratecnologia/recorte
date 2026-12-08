@@ -8,6 +8,7 @@ import { checkLink } from '../lib/preview';
 import { bridge, isDesktop } from '../lib/platform';
 import type { Section } from '../lib/types';
 import { SECTION_META } from './Sidebar';
+import { UpdateSettings } from './UpdateButton';
 import { Icon, Segmented, Toggle, toast, formatBytes, relativeTime, confirmDialog } from './ui';
 
 function Card({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) {
@@ -493,6 +494,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
               onChange={async (v) => setOpenAtLogin(await bridge!.setOpenAtLogin(v))}
             />
             <p className="muted small">Captura rápida: Ctrl+Shift+Espaço em qualquer lugar, ou clique no ícone da bandeja.</p>
+            <UpdateSettings />
           </Card>
         )}
 

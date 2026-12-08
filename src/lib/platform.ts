@@ -1,5 +1,14 @@
 // Ponte com o app de Windows (Electron). No navegador, `bridge` é undefined.
 
+export type UpdateState = {
+  status: 'idle' | 'unsupported' | 'checking' | 'latest' | 'downloading' | 'ready' | 'error';
+  current: string;
+  version: string | null;
+  progress: number;
+  error: string | null;
+  checkedAt: number | null;
+};
+
 export type DesktopBridge = {
   platform: 'windows';
   preview: (url: string) => Promise<unknown>;
@@ -12,6 +21,11 @@ export type DesktopBridge = {
   onNavigate: (cb: (hash: string) => void) => () => void;
   closeQuick: () => void;
   openMain: (hash?: string) => void;
+  /** Ausentes em versões antigas do app (antes da 1.0.1). */
+  getUpdateState?: () => Promise<UpdateState>;
+  checkForUpdates?: () => Promise<UpdateState>;
+  installUpdate?: () => void;
+  onUpdateState?: (cb: (state: UpdateState) => void) => () => void;
 };
 
 declare global {
