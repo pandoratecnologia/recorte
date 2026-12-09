@@ -156,6 +156,30 @@ export function App() {
     selectClip(next && next.id !== goneId ? next.id : null);
   }, [goneId, db.ready]);
 
+  // No celular o botão + se recolhe ao rolar para baixo e volta ao rolar para cima (como no X).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!mobile) return;
+    const last = new WeakMap<EventTarget, number>();
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement) || !t.matches('.list-scroll, .cb-list, .page-scroll, .cal-grid')) return;
+      const y = t.scrollTop;
+      const prev = last.get(t) ?? y;
+      if (Math.abs(y - prev) < 8) return;
+      last.set(t, y);
+      root.dataset.scrollDir = y > prev && y > 120 ? 'down' : 'up';
+    };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('scroll', onScroll, true);
+      delete root.dataset.scrollDir;
+    };
+  }, [mobile]);
+  useEffect(() => {
+    delete document.documentElement.dataset.scrollDir;
+  }, [loc.route, loc.clipId]);
+
   const title = useMemo(() => {
     if (searching) return { text: 'Busca', icon: <Icon name="Search" size={20} /> };
     switch (route.view) {

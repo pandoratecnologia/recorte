@@ -13,7 +13,7 @@ import { saveFile, saveFromText } from '../lib/capture';
 import { findDuplicate } from '../lib/db';
 import { hostOf } from '../lib/preview';
 import { haptic, isDesktop, openUrl } from '../lib/platform';
-import { Icon, confirmDialog, relativeTime, toast } from './ui';
+import { Icon, confirmDialog, relativeTime, toast, useTopInset } from './ui';
 
 type Filter = 'all' | 'pinned' | ClipboardKind;
 
@@ -121,8 +121,11 @@ export function ClipboardHistoryView({ onBack, onOpenClip }: { onBack?: () => vo
     }
   };
 
+  const topRef = useTopInset<HTMLDivElement>();
+
   return (
     <section className="page clipboard-page" aria-label="Histórico do clipboard">
+      <div className="list-top" ref={topRef}>
       <header className="list-head">
         {onBack && (
           <button className="icon-btn back" onClick={() => (haptic('selection'), onBack())} aria-label="Voltar">
@@ -188,18 +191,19 @@ export function ClipboardHistoryView({ onBack, onOpenClip }: { onBack?: () => vo
         ))}
       </div>
 
-      <div className="cb-banner">
-        <Icon name={paused ? 'ShieldAlert' : isDesktop ? 'Sparkles' : 'Info'} size={14} />
-        <span>
-          {paused
-            ? 'Captura pausada: o que você copiar agora não entra no histórico.'
-            : isDesktop
-              ? 'Tudo que você copiar no Windows (Ctrl+C ou print) aparece aqui automaticamente. Atalho global: Alt+Shift+V · Salvar direto: Alt+Shift+D.'
-              : 'No navegador e no celular, o histórico guarda o que você cola, copia no Recorte ou captura pelo botão acima.'}
-        </span>
       </div>
 
       <div className="cb-list">
+        <div className="cb-banner">
+          <Icon name={paused ? 'ShieldAlert' : isDesktop ? 'Sparkles' : 'Info'} size={14} />
+          <span>
+            {paused
+              ? 'Captura pausada: o que você copiar agora não entra no histórico.'
+              : isDesktop
+                ? 'Tudo que você copiar no Windows (Ctrl+C ou print) aparece aqui automaticamente. Atalho global: Alt+Shift+V · Salvar direto: Alt+Shift+D.'
+                : 'No navegador e no celular, o histórico guarda o que você cola, copia no Recorte ou captura pelo botão acima.'}
+          </span>
+        </div>
         {filtered.length === 0 && (
           <div className="empty">
             <Icon name={query ? 'SearchX' : 'ClipboardList'} size={36} />

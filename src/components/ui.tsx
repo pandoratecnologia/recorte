@@ -2,6 +2,7 @@ import * as Lucide from 'lucide-react';
 import type { LucideProps } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TYPE_BY_ID } from '../../shared/contentTypes.mjs';
+import { haptic } from '../lib/platform';
 
 export function Icon({ name, ...props }: { name: string } & LucideProps) {
   const lib = Lucide as unknown as Record<string, React.ComponentType<LucideProps>>;
@@ -311,13 +312,32 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   return (
     <div className="segmented" role="radiogroup" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)} title={o.label}>
+        <button key={o.value} role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => value !== o.value && (haptic('selection'), onChange(o.value))} title={o.label}>
           {o.icon && <Icon name={o.icon} size={15} />}
           {(!o.icon || options.length <= 4) && <span>{o.label}</span>}
         </button>
       ))}
     </div>
   );
+}
+
+/**
+ * Mede a barra de vidro do topo e publica a altura em --top-h no elemento pai,
+ * para a lista rolar por baixo do vidro sem esconder o primeiro item.
+ */
+export function useTopInset<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const set = () => host.style.setProperty('--top-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return ref;
 }
 
 export function formatBytes(n: number) {

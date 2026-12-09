@@ -5,7 +5,7 @@ import { useSettings, setSettings, type SwipeAction, type ViewMode } from '../li
 import { hostOf } from '../lib/preview';
 import { haptic } from '../lib/platform';
 import { TYPE_BY_ID } from '../../shared/contentTypes.mjs';
-import { Icon, TypeIcon, openMenu, Segmented, relativeTime, formatDate, confirmDialog } from './ui';
+import { Icon, TypeIcon, openMenu, Segmented, relativeTime, formatDate, confirmDialog, useTopInset } from './ui';
 import { clipMenu, withUndo } from './clipActions';
 import { DRAG_MIME } from './Sidebar';
 import { RemoteImg } from './RemoteImg';
@@ -282,8 +282,11 @@ export function ClipList({ title, icon, route, clips, selectedId, onSelectClip, 
     onSelectClip(c.id);
   };
 
+  const topRef = useTopInset<HTMLDivElement>();
+
   return (
     <section className="list-pane" aria-label={title}>
+      <div className="list-top" ref={topRef}>
       <header className="list-head">
         {onBack && (
           <button className="icon-btn back" onClick={onBack} aria-label="Voltar">
@@ -363,6 +366,7 @@ export function ClipList({ title, icon, route, clips, selectedId, onSelectClip, 
           </button>
         </div>
       )}
+      </div>
       <div
         ref={scroller}
         className={`list-scroll view-${s.viewMode}`}

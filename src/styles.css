@@ -929,3 +929,293 @@ textarea { resize: vertical; }
   .burst { display: none; }
   .icon-btn:active:not(:disabled), .btn:active:not(:disabled), .side-row:active, .fab:active { transform: none; }
 }
+
+/* ---------- vidro líquido ----------
+   Superfícies flutuantes (topo das listas no celular, barra do clipe, botão +, menus, avisos)
+   ficam translúcidas: desfocam o que passa por baixo e ganham uma borda de luz especular. */
+:root {
+  --glass-tint: color-mix(in srgb, var(--surface) 62%, transparent);
+  --glass-thick: color-mix(in srgb, var(--raised) 80%, transparent);
+  --glass-blur: blur(22px) saturate(180%);
+  --glass-rim: rgb(255 255 255 / 0.95);
+  --glass-rim-lo: rgb(255 255 255 / 0.18);
+  --glass-edge: rgb(12 40 28 / 0.1);
+  --glass-sheen: radial-gradient(120% 90% at 18% 0%, rgb(255 255 255 / 0.42), transparent 58%);
+  --glass-shadow: 0 10px 30px -12px rgb(10 40 28 / 0.32), 0 1px 3px rgb(10 40 28 / 0.08);
+}
+:root[data-theme='dark'] {
+  --glass-tint: color-mix(in srgb, var(--surface) 55%, transparent);
+  --glass-rim: rgb(255 255 255 / 0.36);
+  --glass-rim-lo: rgb(255 255 255 / 0.05);
+  --glass-edge: rgb(255 255 255 / 0.07);
+  --glass-sheen: radial-gradient(120% 90% at 18% 0%, rgb(255 255 255 / 0.1), transparent 58%);
+  --glass-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.65), 0 1px 3px rgb(0 0 0 / 0.3);
+}
+/* Borda de luz: um anel de 1px com gradiente, recortado por máscara. */
+.fab::before, .toast::before, .menu::before, .segmented::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(155deg, var(--glass-rim), var(--glass-rim-lo) 34%, transparent 52%, var(--glass-rim-lo) 74%, color-mix(in srgb, var(--glass-rim) 55%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.segmented { position: relative; background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.06); }
+.segmented button { position: relative; z-index: 1; }
+.segmented button.on { box-shadow: 0 1px 2px rgb(0 0 0 / 0.1), 0 4px 12px -4px rgb(0 0 0 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.6); }
+.fab {
+  background: var(--glass-sheen), color-mix(in srgb, var(--fab) 84%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(190%);
+  backdrop-filter: blur(14px) saturate(190%);
+}
+.fab::before { --glass-rim: rgb(255 255 255 / 0.85); --glass-rim-lo: rgb(255 255 255 / 0.2); }
+.toast:not(.toast-error):not(.toast-level) {
+  background: var(--glass-sheen), color-mix(in srgb, var(--ink) 78%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+.toast { position: relative; }
+.toast::before { --glass-rim: rgb(255 255 255 / 0.4); --glass-rim-lo: rgb(255 255 255 / 0.06); }
+.menu {
+  background: var(--glass-sheen), var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+  border-radius: 16px;
+  transform-origin: top left;
+  animation: menu-in 300ms var(--spring-soft);
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(0.9); } }
+.modal { box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-rim-lo); }
+.modal-backdrop { -webkit-backdrop-filter: blur(6px) saturate(140%); backdrop-filter: blur(6px) saturate(140%); }
+
+/* No computador o topo das listas segue no fluxo normal. */
+.list-top { display: contents; }
+
+/* ---------- animações ---------- */
+@keyframes rise-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.82); } }
+@keyframes hero-settle { from { opacity: 0.5; transform: scale(1.07); } }
+@keyframes side-in { from { opacity: 0; transform: translateX(-10px); } }
+
+/* Os cartões entram em cascata ao abrir uma seção ou chegar um clipe novo. */
+.list-scroll > .swipe-wrap, .cb-list > .cb-card { animation: rise-in 480ms var(--sheet) backwards; animation-delay: calc(var(--d, 0) * 32ms); }
+.list-scroll > :nth-child(2), .cb-list > :nth-child(2) { --d: 1; }
+.list-scroll > :nth-child(3), .cb-list > :nth-child(3) { --d: 2; }
+.list-scroll > :nth-child(4), .cb-list > :nth-child(4) { --d: 3; }
+.list-scroll > :nth-child(5), .cb-list > :nth-child(5) { --d: 4; }
+.list-scroll > :nth-child(6), .cb-list > :nth-child(6) { --d: 5; }
+.list-scroll > :nth-child(7), .cb-list > :nth-child(7) { --d: 6; }
+.list-scroll > :nth-child(8), .cb-list > :nth-child(8) { --d: 7; }
+.list-scroll > :nth-child(9), .cb-list > :nth-child(9) { --d: 8; }
+.list-scroll > :nth-child(10), .cb-list > :nth-child(10) { --d: 9; }
+.list-scroll > :nth-child(n+11), .cb-list > :nth-child(n+11) { --d: 10; }
+
+/* O clipe aberto: a imagem assenta e o conteúdo sobe em sequência. */
+.hero-thumb img { animation: hero-settle 820ms var(--sheet); }
+.detail-main > * { animation: rise-in 440ms var(--sheet) backwards; }
+.detail-main > :nth-child(2) { animation-delay: 35ms; }
+.detail-main > :nth-child(3) { animation-delay: 70ms; }
+.detail-main > :nth-child(4) { animation-delay: 105ms; }
+.detail-main > :nth-child(5) { animation-delay: 140ms; }
+.detail-main > :nth-child(n+6) { animation-delay: 175ms; }
+
+/* Seleção: a pílula ativa e o check "estalam" com mola. */
+.segmented button.on, .cb-filter.on, .check.on { animation: pop-in 380ms var(--spring); }
+.empty > svg { animation: pop-in 520ms var(--spring); }
+
+/* Interruptor com mola; o botão estica enquanto o dedo está em cima (como no iOS). */
+.toggle-row i::after { transition: transform 420ms var(--spring), width 200ms var(--ease); }
+.toggle-row:active i::after { width: 24px; }
+.toggle-row:active input:checked + i::after { transform: translateX(10px); }
+
+/* Botão +: entra com mola; no celular some ao rolar para baixo e volta ao rolar para cima. */
+.fab { animation: pop-in 560ms var(--spring) backwards; transition: transform 460ms var(--spring), opacity 220ms var(--ease), box-shadow 200ms var(--ease); }
+[data-scroll-dir='down'] .is-mobile .fab { transform: translateY(calc(100% + 48px)) scale(0.7); opacity: 0; pointer-events: none; }
+@media (hover: none) { .fab:hover { transform: none; } .clip-grid:hover { transform: none; } }
+
+/* Toque nos cartões: afunda e volta na mola. */
+@media (pointer: coarse) {
+  .clip { transition: transform 420ms var(--spring), box-shadow 150ms var(--ease), border-color 150ms var(--ease), opacity 200ms var(--ease); }
+  .clip:active { transform: scale(0.965); transition-duration: 110ms; transition-timing-function: var(--ease); }
+  .cb-main:active { transform: scale(0.98); }
+}
+
+/* ---------- celular: alvos maiores e topo de vidro ---------- */
+@media (max-width: 760px) {
+  :root { --fs: 16px; }
+  /* 16px nos campos: o iPhone não dá zoom ao focar. */
+  input:not([type='checkbox']):not([type='color']):not([type='file']):not(.editable), textarea:not(.editable), select { font-size: max(16px, 1rem); }
+  input:not([type='checkbox']):not([type='color']):not([type='file']):not(.editable), select, .select-like { min-height: 48px; border-radius: 13px; padding: 11px 14px; }
+  textarea:not(.editable) { border-radius: 13px; padding: 12px 14px; }
+
+  .icon-btn { width: 44px; height: 44px; border-radius: 14px; }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn.sm { width: 36px; height: 36px; border-radius: 11px; }
+  .icon-btn.sm svg { width: 18px; height: 18px; }
+  .back svg { width: 28px; height: 28px; }
+  .btn { min-height: 44px; padding: 10px 16px; border-radius: 14px; gap: 8px; }
+  .btn svg { width: 19px; height: 19px; }
+  .btn.sm { min-height: 40px; padding: 8px 13px; border-radius: 12px; }
+  .btn.sm svg { width: 18px; height: 18px; }
+  .btn.block { min-height: 54px; border-radius: 17px; font-size: 1.05rem; }
+  .btn.block svg { width: 21px; height: 21px; }
+
+  /* Título grande no estilo iOS: ações na primeira linha, título inteiro embaixo. */
+  .list-head { flex-wrap: wrap; row-gap: 4px; padding: calc(6px + env(safe-area-inset-top)) 12px 4px; min-height: 0; }
+  .list-head .back { order: 0; margin-left: -6px; }
+  .list-head .list-tools { order: 1; }
+  .list-head h1 { order: 2; flex-basis: 100%; padding: 0 4px; font-size: clamp(1.9rem, 8.2vw, 2.25rem); line-height: 1.1; }
+  .list-head h1 small { font-size: 1rem; padding-bottom: 5px; }
+  .list-head-icon svg { width: 26px; height: 26px; }
+  .list-tools { gap: 6px; }
+  .segmented { padding: 4px; border-radius: 15px; }
+  .segmented button, .list-tools .segmented button { min-height: 36px; min-width: 42px; justify-content: center; border-radius: 11px; padding: 6px 9px; }
+  .segmented button svg { width: 20px; height: 20px; }
+  .search-box { min-height: 48px; margin: 6px 14px 10px; padding: 0 14px; gap: 10px; border-radius: 16px; border-color: var(--glass-edge); background: color-mix(in srgb, var(--surface) 78%, transparent); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.05); }
+  .tag-field input { min-height: 0; }
+  .search-box > svg { width: 20px; height: 20px; }
+  .search-box input { min-height: 46px; }
+  .token-hints button { padding: 6px 12px; border-radius: 10px; font-size: var(--t-body); }
+  .bulk-bar { min-height: 54px; border-radius: 16px; }
+
+  /* Topo de vidro: a lista rola por baixo dele. */
+  .list-pane, .clipboard-page { position: relative; }
+  .list-top {
+    display: block;
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 6;
+    background: var(--glass-sheen), color-mix(in srgb, var(--panel) 70%, transparent);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border-bottom: 1px solid var(--glass-edge);
+    box-shadow: 0 8px 24px -18px rgb(0 0 0 / 0.35);
+  }
+  .list-scroll, .cb-list { padding-top: calc(var(--top-h, 0px) + 10px); scroll-padding-top: calc(var(--top-h, 0px) + 10px); }
+  .cb-list .cb-banner { margin: 0; }
+
+  /* Cartões */
+  .list-scroll.view-grid { gap: 12px; }
+  .clip { border-radius: 18px; }
+  .clip-grid .clip-body { padding: 11px 12px 12px; gap: 6px; }
+  .clip-meta { gap: 7px; }
+  .clip-meta svg, .favicon { width: 17px; height: 17px; }
+  .clip-list { grid-template-columns: 92px 1fr; }
+  .clip-list .thumb { min-height: 92px; }
+  .clip-compact { min-height: 52px; border-radius: 13px; }
+  .check { width: 28px; height: 28px; }
+  .swipe-actions button { width: 84px; gap: 5px; }
+  .swipe-actions button svg { width: 22px; height: 22px; }
+
+  /* Barra lateral */
+  .sidebar { --row: 50px; }
+  .side-row { border-radius: 14px; gap: 13px; font-size: 1.06rem; }
+  .side-icon { width: 28px; }
+  .side-icon svg { width: 23px; height: 23px; }
+  .side-head { padding: 16px 8px 6px; }
+  .side-row { animation: side-in 420ms var(--sheet) backwards; }
+  .side-group > :nth-child(2) { animation-delay: 25ms; }
+  .side-group > :nth-child(3) { animation-delay: 50ms; }
+  .side-group > :nth-child(4) { animation-delay: 75ms; }
+  .side-group > :nth-child(5) { animation-delay: 100ms; }
+  .side-group > :nth-child(6) { animation-delay: 125ms; }
+  .side-group > :nth-child(7) { animation-delay: 150ms; }
+  .side-group > :nth-child(n+8) { animation-delay: 175ms; }
+
+  /* Clipe aberto: a imagem vai até o topo e os botões flutuam em cápsulas de vidro. */
+  .detail-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 5;
+    min-height: 0;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .detail-bar > * { pointer-events: auto; }
+  .detail-bar .back, .detail-actions {
+    position: relative;
+    background: var(--glass-sheen), var(--glass-tint);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-shadow);
+    border-radius: 99px;
+  }
+  .detail-bar .back::before, .detail-actions::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(155deg, var(--glass-rim), var(--glass-rim-lo) 34%, transparent 52%, var(--glass-rim-lo) 74%, color-mix(in srgb, var(--glass-rim) 55%, transparent));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  .detail-bar .back { width: 48px; height: 48px; margin-left: 0; color: var(--ink); }
+  .detail-actions { padding: 3px; gap: 0; }
+  .detail-actions .icon-btn { width: 42px; height: 42px; border-radius: 99px; color: var(--ink); }
+  .detail-actions .icon-btn.on-orange { color: #f76707; }
+  .detail-actions .icon-btn.on-pink { color: #f91880; }
+  .detail-actions .icon-btn.on-green { color: #2f9e44; }
+  .detail-actions .btn { background: transparent; border-color: transparent; }
+  .hero-thumb { min-height: calc(170px + env(safe-area-inset-top)); max-height: 380px; }
+  .hero .thumb-note { padding-top: calc(76px + env(safe-area-inset-top)); }
+  .hero .stamp { right: 16px; }
+  .detail-main { gap: 14px; }
+  .type-pill { padding: 6px 13px; }
+  .type-pill svg { width: 17px; height: 17px; }
+  .detail-url { font-size: var(--t-body); }
+  .detail-url img { width: 18px; height: 18px; }
+  .tile { padding: 12px 14px; border-radius: 14px; }
+  .chip { padding: 4px 11px; }
+  .tag-input input { min-height: 36px !important; }
+  .detail-cta { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--glass-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-top-color: var(--glass-edge); }
+
+  /* Botão + */
+  .fab { width: 64px; height: 64px; }
+  .fab svg { width: 32px; height: 32px; }
+  .fab-center { margin-left: -32px; }
+
+  /* Folhas, menus e avisos */
+  .modal { border-radius: 28px 28px 0 0; }
+  .modal::before { content: ''; display: block; width: 40px; height: 5px; margin: 8px auto -4px; border-radius: 99px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
+  .modal-head { padding: 14px 20px 8px; }
+  .modal-head h2 { font-size: 1.4rem; letter-spacing: -0.02em; }
+  .modal-body { padding: 8px 20px 20px; }
+  .menu { padding: 6px; border-radius: 18px; }
+  .menu-item { min-height: 48px; padding: 10px 12px; gap: 12px; border-radius: 12px; }
+  .menu-item svg { width: 20px; height: 20px; }
+  .toast { min-height: 52px; padding: 12px 16px 12px 18px; border-radius: 18px; }
+
+  /* Clipboard */
+  .cb-filters { gap: 8px; padding-bottom: 12px; }
+  .cb-filter { min-height: 40px; padding: 8px 15px; font-size: var(--t-body); gap: 7px; }
+  .cb-filter svg { width: 17px; height: 17px; }
+  .cb-card { border-radius: 18px; }
+  .cb-main { padding: 13px 15px 8px; }
+  .cb-actions { gap: 4px; padding: 0 10px 8px; }
+  .cb-actions .icon-btn { width: 42px; height: 42px; }
+  .cb-actions .icon-btn svg { width: 20px; height: 20px; }
+
+  /* Ajustes */
+  .toggle-row i { width: 51px; height: 31px; }
+  .toggle-row i::after { width: 27px; height: 27px; top: 2px; left: 2px; }
+  .toggle-row input:checked + i::after { transform: translateX(20px); }
+  .toggle-row:active i::after { width: 33px; }
+  .toggle-row:active input:checked + i::after { transform: translateX(14px); }
+  .set-card { border-radius: 20px; padding: 18px; }
+  .check-item input { width: 20px; height: 20px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list-scroll > .swipe-wrap, .cb-list > .cb-card, .detail-main > *, .hero-thumb img, .side-row, .fab, .menu,
+  .segmented button.on, .cb-filter.on, .check.on, .empty > svg { animation: none; }
+}
