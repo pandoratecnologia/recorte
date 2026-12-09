@@ -25,7 +25,23 @@ async function readClipboardUrl(): Promise<string | null> {
   }
 }
 
-export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewClipSeed; onDone: () => void; onOpenExisting?: (id: string) => void; compact?: boolean }) {
+export type ClipFormState = { canSave: boolean; saving: boolean };
+
+export function ClipForm({
+  seed,
+  onDone,
+  onOpenExisting,
+  compact,
+  id,
+  onState,
+}: {
+  seed: NewClipSeed;
+  onDone: () => void;
+  onOpenExisting?: (id: string) => void;
+  compact?: boolean;
+  id?: string;
+  onState?: (s: ClipFormState) => void;
+}) {
   const db = useDb();
   const s = useSettings();
   const [input, setInput] = useState(seed.url || seed.text || '');
@@ -75,6 +91,7 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
   const effType = type || inferred;
   const tInfo = TYPE_BY_ID[effType] || TYPE_BY_ID.website;
   const canSave = !!(url || input.trim() || file || title.trim());
+  useEffect(() => onState?.({ canSave, saving }), [canSave, saving]);
 
   const save = async () => {
     if (!canSave || saving) return;
@@ -111,6 +128,7 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
 
   return (
     <form
+      id={id}
       className={`clip-form ${compact ? 'compact' : ''}`}
       onSubmit={(e) => {
         e.preventDefault();
@@ -138,10 +156,11 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
         }
       }}
     >
-      <div className="cf-input">
+      <div className={`cf-input ${fromClipboard ? 'has-hint' : ''}`}>
         <textarea
           autoFocus
           value={input}
+          spellCheck={!url}
           rows={compact ? 2 : 3}
           onChange={(e) => {
             setInput(e.target.value);
@@ -272,7 +291,7 @@ export function ClipForm({ seed, onDone, onOpenExisting, compact }: { seed: NewC
           </span>
         )}
         <span className="cf-kbd">Ctrl+Enter</span>
-        <button className="btn primary ml-auto" disabled={!canSave || saving}>
+        <button className="btn primary ml-auto cf-save" disabled={!canSave || saving}>
           {saving ? <Icon name="LoaderCircle" size={16} className="spin" /> : <Icon name="Check" size={16} />} Salvar
         </button>
       </div>
@@ -292,9 +311,16 @@ function FileThumb({ file }: { file: File }) {
 }
 
 export function NewClipSheet({ seed, onClose, onOpenExisting }: { seed: NewClipSeed; onClose: () => void; onOpenExisting: (id: string) => void }) {
+  const [st, setSt] = useState<ClipFormState>({ canSave: false, saving: false });
+  // No celular o Salvar fica no topo da folha, sempre à vista (e acima do teclado), como no iOS.
+  const save = (
+    <button type="submit" form="new-clip-form" className="btn primary sheet-save" disabled={!st.canSave || st.saving}>
+      {st.saving ? <Icon name="LoaderCircle" size={17} className="spin" /> : <Icon name="Check" size={17} strokeWidth={2.4} />} Salvar
+    </button>
+  );
   return (
-    <Modal title="Novo clipe" onClose={onClose} className="sheet">
-      <ClipForm seed={seed} onDone={onClose} onOpenExisting={(id) => (onClose(), onOpenExisting(id))} />
+    <Modal title="Novo clipe" onClose={onClose} className="sheet" actions={save}>
+      <ClipForm id="new-clip-form" seed={seed} onState={setSt} onDone={onClose} onOpenExisting={(id) => (onClose(), onOpenExisting(id))} />
     </Modal>
   );
 }

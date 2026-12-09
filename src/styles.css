@@ -1219,3 +1219,177 @@ textarea { resize: vertical; }
   .list-scroll > .swipe-wrap, .cb-list > .cb-card, .detail-main > *, .hero-thumb img, .side-row, .fab, .menu,
   .segmented button.on, .cb-filter.on, .check.on, .empty > svg { animation: none; }
 }
+
+/* ---------- novo clipe: Salvar no topo da folha (celular) ---------- */
+.modal-actions { margin-left: auto; margin-right: 4px; display: flex; align-items: center; gap: 6px; }
+.sheet-save { display: none; }
+.cf-input.has-hint textarea { padding-bottom: 34px; }
+@media (max-width: 760px) {
+  .modal { max-height: calc(100dvh - env(safe-area-inset-top) - 10px); }
+  .modal-head {
+    position: sticky; top: 0; z-index: 3;
+    background: var(--glass-sheen), color-mix(in srgb, var(--raised) 84%, transparent);
+    -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  }
+  .sheet .sheet-save {
+    display: inline-flex; align-items: center; gap: 7px;
+    min-height: 44px; padding: 0 18px; border-radius: 99px;
+    font-size: 1rem; font-weight: 700;
+    box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--accent) 80%, black), inset 0 1px 0 rgb(255 255 255 / 0.35);
+    animation: pop-in 520ms var(--spring) 120ms backwards;
+  }
+  .sheet .cf-save { display: none; }
+  .sheet .cf-foot { padding-bottom: 6px; }
+}
+
+/* ---------- botão + com menu ao segurar ---------- */
+.fab { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.fab svg { transition: transform 460ms var(--spring); }
+.fab.open { z-index: 43; }
+.fab.open svg { transform: rotate(135deg); }
+.fab-scrim {
+  position: fixed; inset: 0; z-index: 41;
+  background: color-mix(in srgb, var(--bg) 38%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(150%); backdrop-filter: blur(12px) saturate(150%);
+  animation: fade 220ms var(--ease);
+}
+.fab-menu { position: fixed; z-index: 42; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.fab-menu[data-side='left'] { align-items: flex-start; }
+.fab-menu[data-side='center'] { align-items: center; }
+.fab-opt {
+  --oc: var(--accent);
+  position: relative; display: flex; align-items: center; gap: 13px;
+  min-width: 228px; min-height: 64px; padding: 9px 20px 9px 9px; border-radius: 24px;
+  text-align: left; color: var(--ink);
+  background: var(--glass-sheen), var(--glass-thick);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+  transform-origin: right center;
+  animation: fab-opt-in 560ms var(--spring) backwards; animation-delay: calc(var(--i) * 50ms);
+  transition: transform 340ms var(--spring), background-color 150ms var(--ease), box-shadow 200ms var(--ease);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
+}
+.fab-menu[data-side='left'] .fab-opt { transform-origin: left center; }
+.fab-menu[data-side='center'] .fab-opt { transform-origin: center bottom; }
+.fab-opt::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(155deg, var(--glass-rim), var(--glass-rim-lo) 34%, transparent 52%, var(--glass-rim-lo) 74%, color-mix(in srgb, var(--glass-rim) 55%, transparent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.fab-opt-icon {
+  width: 46px; height: 46px; flex: none; border-radius: 16px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--oc) 72%, white), var(--oc));
+  box-shadow: 0 8px 16px -8px var(--oc), inset 0 1px 0 rgb(255 255 255 / 0.45);
+  transition: transform 380ms var(--spring);
+}
+.fab-opt-text { display: flex; flex-direction: column; line-height: 1.2; gap: 2px; }
+.fab-opt-text b { font-size: 1.06rem; letter-spacing: -0.01em; }
+.fab-opt-text small { color: var(--muted); font-size: var(--t-sm); }
+.fab-opt.hot, .fab-opt:focus-visible { outline: none; transform: scale(1.06); background: var(--glass-sheen), color-mix(in srgb, var(--oc) 15%, var(--raised)); box-shadow: var(--glass-shadow), 0 0 0 2px color-mix(in srgb, var(--oc) 45%, transparent); }
+.fab-opt.hot .fab-opt-icon { transform: scale(1.1) rotate(-6deg); }
+@media (hover: hover) { .fab-opt:hover { transform: scale(1.04); background: var(--glass-sheen), color-mix(in srgb, var(--oc) 12%, var(--raised)); } }
+.fab-opt:active { transform: scale(0.96); transition-duration: 90ms; transition-timing-function: var(--ease); }
+@keyframes fab-opt-in { from { opacity: 0; transform: translateY(30px) scale(0.55); } }
+
+/* ---------- editor de nota ---------- */
+.note-backdrop {
+  position: fixed; inset: 0; z-index: 85; display: grid; place-items: center; padding: 24px;
+  background: rgb(15 12 8 / 0.38);
+  -webkit-backdrop-filter: blur(8px) saturate(140%); backdrop-filter: blur(8px) saturate(140%);
+  animation: fade 200ms var(--ease);
+}
+.note-backdrop.out { animation: fade-out 220ms var(--ease) forwards; }
+.note-sheet {
+  position: relative; width: min(720px, 100%); height: min(78vh, 760px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--raised); border-radius: 26px;
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--glass-rim-lo);
+  animation: note-in 520ms var(--spring-soft);
+}
+.note-backdrop.out .note-sheet { animation: note-out 220ms var(--ease) forwards; }
+.note-bar { display: flex; align-items: center; gap: 10px; padding: 14px 16px 4px 18px; flex: none; }
+.note-cancel { min-height: 44px; padding: 0 8px; border-radius: 12px; font-size: 1rem; font-weight: 600; color: var(--accent); }
+.note-when { flex: 1; text-align: center; color: var(--muted); font-size: var(--t-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-save { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 18px; border-radius: 99px; font-weight: 700; font-size: 1rem; }
+.note-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 18px 44px 28px; cursor: text; }
+.note-sheet .note-title:not(#_), .note-sheet .note-body:not(#_) {
+  display: block; width: 100%; margin: 0; padding: 0; min-height: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; color: var(--ink);
+}
+.note-sheet .note-title:not(#_) {
+  font-family: var(--display); font-size: clamp(1.75rem, 1.35rem + 1.2vw, 2.35rem); font-weight: 700;
+  letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 12px;
+  animation: rise-in 520ms var(--spring-soft) 60ms backwards;
+}
+.note-sheet .note-body:not(#_) {
+  font-size: 1.1rem; line-height: 1.65; resize: none; overflow: hidden; min-height: 40vh;
+  animation: rise-in 520ms var(--spring-soft) 120ms backwards;
+}
+.note-title::placeholder, .note-body::placeholder { color: color-mix(in srgb, var(--muted) 62%, transparent); }
+.note-tools {
+  flex: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--glass-edge);
+  background: var(--glass-sheen), var(--glass-tint);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.note-chip {
+  --chip: var(--muted);
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  min-height: 40px; padding: 0 15px; border-radius: 99px;
+  font-size: var(--t-sm); font-weight: 600; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: transform 380ms var(--spring), background-color 150ms var(--ease);
+}
+.note-chip:active { transform: scale(0.93); transition-duration: 90ms; }
+.note-chip span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-chip.tag { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); animation: badge-in 420ms var(--spring); }
+.note-chip.tag svg { opacity: 0.6; }
+.note-sheet .note-tag-input:not(#_) {
+  width: 120px; min-height: 40px; padding: 0 15px; border-radius: 99px; font-size: var(--t-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: var(--surface); box-shadow: none;
+}
+.note-count { margin-left: auto; padding: 0 4px; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
+@keyframes note-in { from { opacity: 0; transform: translateY(26px) scale(0.965); } }
+@keyframes note-out { to { opacity: 0; transform: translateY(14px) scale(0.98); } }
+@keyframes note-down { to { transform: translateY(100%); } }
+@keyframes fade-out { to { opacity: 0; } }
+
+@media (max-width: 760px) {
+  .note-backdrop { padding: 0; display: block; background: rgb(15 12 8 / 0.25); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .note-sheet {
+    position: fixed; left: 0; right: 0; top: var(--vvt, 0px);
+    width: 100%; height: var(--vvh, 100dvh); border-radius: 0;
+    animation: sheet-up 480ms var(--sheet);
+  }
+  .note-backdrop.out .note-sheet { animation: note-down 260ms var(--ease) forwards; }
+  .note-bar { padding: calc(8px + env(safe-area-inset-top)) 12px 2px 10px; }
+  .note-scroll { padding: 12px 22px 24px; }
+  .note-sheet .note-body:not(#_) { min-height: 30vh; font-size: 1.12rem; }
+  .note-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .note-tools::-webkit-scrollbar { display: none; }
+  .note-sheet[data-kb] .note-tools { padding-bottom: 10px; }
+  .note-chip { min-height: 42px; font-size: var(--t-body); }
+}
+
+/* ---------- Bluesky ---------- */
+.bsky-mark { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #fff; background: linear-gradient(160deg, #3aa0ff, #1185fe); box-shadow: 0 6px 14px -6px #1185fe; }
+.bsky-mark svg { width: 21px; height: 19px; }
+.bsky-card dl { grid-template-columns: repeat(2, 1fr); }
+.bsky-error { margin: 0; padding: 9px 12px; border-radius: 11px; background: #fdecea; color: #b42318; font-size: var(--t-sm); }
+[data-theme='dark'] .bsky-error { background: #3b1715; color: #ffb4ab; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fab svg, .fab-opt, .fab-opt-icon, .note-chip { transition: none; }
+  .fab-opt, .fab-scrim, .note-backdrop, .note-sheet, .note-sheet .note-title:not(#_), .note-sheet .note-body:not(#_), .note-chip.tag, .sheet .sheet-save { animation: none !important; }
+}
+
+/* Título da nota quebra linha em vez de cortar. */
+.note-sheet .note-title:not(#_) { resize: none; overflow: hidden; }
+/* Celular: o fundo atrás das folhas escurece menos, e a folha sobe até perto da barra de status. */
+@media (max-width: 760px) {
+  .modal-backdrop { background: rgb(10 14 12 / 0.24); }
+  :root[data-theme='dark'] .modal-backdrop { background: rgb(0 0 0 / 0.36); }
+}
+.fab-menu, .fab-menu[data-side='left'], .fab-menu[data-side='center'] { align-items: stretch; }
+@media (max-width: 760px) { .note-tools:has(.note-chip.tag, .note-tag-input) .note-count { display: none; } }

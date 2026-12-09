@@ -21,6 +21,7 @@
   },
   "shortcuts": [
     { "name": "Novo clipe", "url": "./#/new", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Nova nota", "url": "./#/note", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
     { "name": "Salvar da área de transferência", "short_name": "Da área de transf.", "url": "./#/new?clipboard=1", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
     { "name": "Buscar", "url": "./#/search", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]

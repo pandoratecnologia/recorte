@@ -20,6 +20,9 @@ import { StatsView } from './components/Stats';
 import { SettingsView } from './components/Settings';
 import { ContextMenuHost, DialogHost, Icon, Toasts, TypeIcon, toast, Modal } from './components/ui';
 import { copyLink, withUndo } from './components/clipActions';
+import { Fab } from './components/Fab';
+import { NoteComposer } from './components/NoteComposer';
+import { startBlueskyAutoSync } from './lib/bluesky';
 
 function useIsMobile() {
   const [m, setM] = useState(() => matchMedia('(max-width: 760px)').matches);
@@ -48,6 +51,7 @@ export function App() {
   const [mobilePane, setMobilePane] = useState<'sidebar' | 'list'>('list');
   const [dropping, setDropping] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const route = loc.route;
 
@@ -57,6 +61,15 @@ export function App() {
     const t = setTimeout(() => void repairWeakPreviews(), 4000);
     return () => clearTimeout(t);
   }, [db.ready]);
+
+  // salvos do Bluesky chegam sozinhos quando a conta está conectada (Ajustes › Bluesky)
+  // Com conta na nuvem, espera a primeira sincronização: assim os posts que outro aparelho já
+  // trouxe são reconhecidos e não viram clipes repetidos.
+  const cloudReady = db.sync.mode !== 'cloud' || !!db.sync.lastPull;
+  useEffect(() => {
+    if (!db.ready || !cloudReady || route.view === 'quick') return;
+    return startBlueskyAutoSync((n) => toast(`${n} ${n === 1 ? 'post salvo chegou' : 'posts salvos chegaram'} do Bluesky`));
+  }, [db.ready, cloudReady]);
 
   // tema e tamanho do texto
   useEffect(() => {
@@ -73,7 +86,10 @@ export function App() {
   // links diretos: #/clip/<id>, #/new, #/search
   useEffect(() => {
     const raw = location.hash;
-    if (/^#\/new/.test(raw)) {
+    if (/^#\/note(?:$|\?)/.test(raw)) {
+      setNoteOpen(true);
+      navigate({ view: 'section', section: 'notepad' });
+    } else if (/^#\/new/.test(raw)) {
       setSheet(loc.newClip || {});
       navigate({ view: 'section', section: 'all' });
     } else if (/^#\/clip\//.test(raw) && loc.clipId) {
@@ -229,7 +245,9 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'n') {
         e.preventDefault();
-        setSheet({});
+        if (document.querySelector('.modal, .note-sheet')) return; // já tem um editor aberto
+        if (e.shiftKey) setNoteOpen(true);
+        else setSheet({});
         return;
       }
       if (mod && e.key.toLowerCase() === 'k') {
@@ -253,7 +271,7 @@ export function App() {
         setSettings({ viewMode: (['grid', 'list', 'compact'] as const)[Number(e.key) - 1] });
         return;
       }
-      if (isTyping(e.target) || document.querySelector('.modal, .quicklook, .menu')) return;
+      if (isTyping(e.target) || document.querySelector('.modal, .quicklook, .menu, .note-sheet, .fab-menu')) return;
       // Atalhos de lista só valem quando a lista de clipes está na tela (não no Clipboard, Estatísticas ou Ajustes).
       const listHidden = (route.view === 'section' && (route.section === 'clipboard' || route.section === 'calendar') && !searching) || route.view === 'stats' || route.view === 'settings';
       if (listHidden) return;
@@ -437,16 +455,16 @@ export function App() {
       {showSidebarFinal && <Sidebar route={route} onNavigate={() => mobile && setMobilePane('list')} />}
       {showContent && <main className="main">{content}</main>}
       {!(mobile && selected) && route.view !== 'settings' && (
-        <button
-          className={`fab fab-${s.fabPosition}`}
-          style={s.fabColor ? ({ '--fab': s.fabColor } as React.CSSProperties) : undefined}
-          onClick={() => (haptic('medium'), setSheet({}))}
-          aria-label="Novo clipe"
-          title="Novo clipe (Ctrl+N)"
-        >
-          <Icon name="Plus" size={30} strokeWidth={2.4} />
-        </button>
+        <Fab
+          position={s.fabPosition}
+          color={s.fabColor || undefined}
+          defaultNote={route.view === 'section' && route.section === 'notepad' && !searching}
+          onLink={() => setSheet({})}
+          onNote={() => setNoteOpen(true)}
+          onFile={(f) => setSheet({ file: f })}
+        />
       )}
+      {noteOpen && <NoteComposer folderId={route.view === 'folder' ? route.id : null} onClose={() => setNoteOpen(false)} />}
       {sheet && <NewClipSheet seed={sheet} onClose={() => setSheet(null)} onOpenExisting={(id) => selectClip(id)} />}
       {quickOpen && <QuickOpen onClose={() => setQuickOpen(false)} onPick={(c) => (setQuickOpen(false), mobile && setMobilePane('list'), navigate(c.trashedAt ? { view: 'section', section: 'trash' } : c.loggedAt ? { view: 'section', section: 'logbook' } : { view: 'section', section: 'all' }, c.id))} />}
       {dropping && (

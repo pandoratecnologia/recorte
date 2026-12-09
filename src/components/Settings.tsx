@@ -9,6 +9,7 @@ import { bridge, isDesktop } from '../lib/platform';
 import type { Section } from '../lib/types';
 import { SECTION_META } from './Sidebar';
 import { UpdateSettings } from './UpdateButton';
+import { useBluesky, connectBluesky, disconnectBluesky, syncBluesky, setBlueskyPrefs } from '../lib/bluesky';
 import { Icon, Segmented, Toggle, toast, formatBytes, relativeTime, confirmDialog } from './ui';
 
 function Card({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) {
@@ -168,6 +169,107 @@ function Account() {
         </button>
       </div>
     </Card>
+  );
+}
+
+function BlueskyCard() {
+  const b = useBluesky();
+  const [handle, setHandle] = useState('');
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const sync = async (full = false) => {
+    try {
+      const n = await syncBluesky({ full });
+      toast(n ? `${n} ${n === 1 ? 'post salvo trazido' : 'posts salvos trazidos'} do Bluesky` : 'Nada novo nos seus salvos do Bluesky');
+    } catch (err) {
+      toast((err as Error).message, { tone: 'error' });
+    }
+  };
+
+  return (
+    <Card title="Bluesky" icon="Bookmark">
+      {b.session ? (
+        <>
+          <div className="sync-card bsky-card">
+            <div className="sync-row">
+              <span className="bsky-mark" aria-hidden="true">
+                <BlueskyLogo />
+              </span>
+              <div>
+                <b>@{b.session.handle}</b>
+                <small>{b.error ? b.error : b.syncing ? 'Buscando seus salvos…' : b.lastSync ? `Salvos sincronizados ${relativeTime(b.lastSync)}` : 'Conectado'}</small>
+              </div>
+            </div>
+            <dl>
+              <div>
+                <dt>Trazidos</dt>
+                <dd>{b.imported}</dd>
+              </div>
+              <div>
+                <dt>Última busca</dt>
+                <dd>{relativeTime(b.lastSync) || 'Nunca'}</dd>
+              </div>
+            </dl>
+          </div>
+          <Toggle label="Buscar novos salvos sozinho" hint="Ao abrir o Recorte e a cada 15 minutos" checked={b.auto} onChange={(v) => setBlueskyPrefs({ auto: v })} />
+          <Toggle label="Guardar na pasta Bluesky" hint="Desligado, os posts entram em Sem organização" checked={b.useFolder} onChange={(v) => setBlueskyPrefs({ useFolder: v })} />
+          <div className="row-gap wrap">
+            <button className="btn" disabled={b.syncing} onClick={() => sync()}>
+              <Icon name={b.syncing ? 'LoaderCircle' : 'RefreshCw'} size={15} className={b.syncing ? 'spin' : ''} /> Buscar salvos agora
+            </button>
+            <button className="btn ghost" disabled={b.syncing} onClick={() => sync(true)} title="Confere a lista inteira de salvos, não só os mais novos">
+              <Icon name="ListRestart" size={15} /> Conferir todos
+            </button>
+            <button
+              className="btn ghost"
+              onClick={async () => (await confirmDialog({ title: 'Desconectar o Bluesky?', message: 'Os posts que já vieram continuam no Recorte. Só param de chegar novos.', confirmLabel: 'Desconectar' })) && disconnectBluesky()}
+            >
+              <Icon name="LogOut" size={15} /> Desconectar
+            </button>
+          </div>
+        </>
+      ) : (
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              const s = await connectBluesky(handle, pass);
+              setPass('');
+              toast(`Conectado como @${s.handle}`);
+              await sync();
+            } catch (err) {
+              toast((err as Error).message, { tone: 'error' });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <p className="muted">Os posts que você salva no Bluesky aparecem aqui como clipes, junto com o resto da biblioteca.</p>
+          {b.error && <p className="bsky-error">{b.error}</p>}
+          <input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required placeholder="Usuário (ex.: fulano.bsky.social)" value={handle} onChange={(e) => setHandle(e.target.value)} aria-label="Usuário do Bluesky" />
+          <input type="password" autoComplete="current-password" required placeholder="Senha de app" value={pass} onChange={(e) => setPass(e.target.value)} aria-label="Senha do Bluesky" />
+          <small className="muted">
+            Prefira uma senha de app: no Bluesky, abra Ajustes › Privacidade e segurança › Senhas de app. A senha não fica guardada no Recorte, só a sessão.
+          </small>
+          <div className="row-gap">
+            <button className="btn primary" disabled={busy || !handle.trim() || !pass}>
+              {busy ? <Icon name="LoaderCircle" size={15} className="spin" /> : <BlueskyLogo />} Entrar no Bluesky
+            </button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+function BlueskyLogo() {
+  return (
+    <svg viewBox="0 0 64 57" width="16" height="16" aria-hidden="true" fill="currentColor">
+      <path d="M13.873 3.805C21.21 9.332 29.103 20.537 32 26.55v15.882c0-.338-.13.044-.41.867-1.512 4.456-7.418 21.847-20.923 7.944-7.111-7.32-3.819-14.64 9.125-16.85-7.405 1.264-15.73-.825-18.014-9.015C1.12 23.022 0 8.51 0 6.55 0-3.268 8.579-.182 13.873 3.805ZM50.127 3.805C42.79 9.332 34.897 20.537 32 26.55v15.882c0-.338.13.044.41.867 1.512 4.456 7.418 21.847 20.923 7.944 7.111-7.32 3.819-14.64-9.125-16.85 7.405 1.264 15.73-.825 18.014-9.015C62.88 23.022 64 8.51 64 6.55c0-9.818-8.578-6.732-13.873-2.745Z" />
+    </svg>
   );
 }
 
@@ -341,6 +443,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
       </header>
       <div className="page-scroll settings">
         <Account />
+        <BlueskyCard />
         <ShortcutCard />
 
         <Card title="Aparência" icon="Palette">
@@ -549,6 +652,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
           <dl className="shortcuts">
             {[
               ['Ctrl+N', 'Novo clipe'],
+              ['Ctrl+Shift+N', 'Nova nota'],
               ['Ctrl+F ou /', 'Buscar'],
               ['Ctrl+K', 'Abrir rápido'],
               ['Ctrl+V', 'Colar link, imagem ou arquivo como clipe'],
@@ -582,7 +686,7 @@ export function SettingsView({ onBack }: { onBack?: () => void }) {
           </dl>
         </Card>
 
-        <p className="muted small center">Recorte 1.0.4 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
+        <p className="muted small center">Recorte 1.0.5 · sem anúncios, sem rastreamento · seus dados ficam no seu Supabase</p>
       </div>
     </section>
   );

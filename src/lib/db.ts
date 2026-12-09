@@ -518,6 +518,14 @@ export async function addClip(clip: Clip) {
   return clip;
 }
 
+/** Vários clipes numa gravação só (importações grandes). */
+export async function addClips(list: Clip[]) {
+  if (!list.length) return list;
+  for (const c of list) clips.set(c.id, c);
+  await persist('clip', list.map((c) => c.id));
+  return list;
+}
+
 export async function updateClip(id: string, patch: Partial<Clip> | ((c: Clip) => Partial<Clip>)) {
   const c = clips.get(id);
   if (!c) return;

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { Route, Section } from './types';
 
 // Links diretos: #/all  #/folder/<id>  #/tag/<id>  #/type/recipe  #/day/2026-12-08  #/calendar
-//                #/clip/<id>  #/new?url=...  #/search?q=...  #/settings  #/stats  #/quick
+//                #/clip/<id>  #/new?url=...  #/note  #/search?q=...  #/settings  #/stats  #/quick
 
 export type Location = { route: Route; clipId: string | null; newClip: { url?: string; text?: string; title?: string } | null; query: string };
 

@@ -262,7 +262,7 @@ export function DialogHost() {
 
 // ---------- modal ----------
 
-export function Modal({ title, onClose, children, wide, className = '' }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
+export function Modal({ title, onClose, children, wide, className = '', actions }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string; actions?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -285,6 +285,7 @@ export function Modal({ title, onClose, children, wide, className = '' }: { titl
       <div ref={ref} className={`modal ${wide ? 'wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal-head">
           <h2>{title}</h2>
+          {actions && <div className="modal-actions">{actions}</div>}
           <button className="icon-btn" onClick={onClose} aria-label="Fechar">
             <Icon name="X" size={18} />
           </button>

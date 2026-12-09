@@ -164,3 +164,22 @@ export function openUrl(url: string) {
   if (bridge) bridge.openExternal(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+/**
+ * No iOS o teclado só abre se o foco acontecer dentro do toque. Chame isto no próprio toque antes de
+ * abrir um editor: um campo invisível recebe o foco agora e o editor o "rouba" logo depois,
+ * com o teclado já aberto.
+ */
+export function primeKeyboard() {
+  if (!isIOS) return;
+  try {
+    const el = document.createElement('input');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none;';
+    document.body.appendChild(el);
+    el.focus();
+    setTimeout(() => el.remove(), 1200);
+  } catch {
+    /* sem teclado antecipado */
+  }
+}
