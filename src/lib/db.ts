@@ -25,6 +25,7 @@ export type SyncStatus = {
   syncing: boolean;
   lastPush: string | null;
   lastPull: string | null;
+  hasPulled: boolean;
   error: string | null;
   pending: number;
   bytes: number;
@@ -55,6 +56,7 @@ let sync: SyncStatus = {
   syncing: false,
   lastPush: null,
   lastPull: null,
+  hasPulled: false,
   error: null,
   pending: 0,
   bytes: 0,
@@ -188,7 +190,7 @@ async function onSession(session: Session | null) {
   realtime?.unsubscribe();
   realtime = null;
   if (!session) {
-    sync = { ...sync, mode: 'local', email: null, userId: null };
+    sync = { ...sync, mode: 'local', email: null, userId: null, hasPulled: false };
     emit();
     return;
   }
@@ -209,7 +211,14 @@ async function onSession(session: Session | null) {
     await set('outbox', outbox, metaStore);
   }
   await set('owner', session.user.id, metaStore);
-  sync = { ...sync, mode: 'cloud', email: session.user.email || null, userId: session.user.id, error: null };
+  sync = {
+    ...sync,
+    mode: 'cloud',
+    email: session.user.email || null,
+    userId: session.user.id,
+    hasPulled: sync.userId === session.user.id && sync.hasPulled,
+    error: null,
+  };
   emit();
   await forceSync();
   subscribeRealtime(session.user.id);
@@ -323,6 +332,7 @@ async function pull() {
     // lastPull guarda o relógio do servidor (server_at), nunca o do aparelho
     sync = { ...sync, lastPull: since === '1970-01-01T00:00:00Z' ? sync.lastPull : since, error: null };
     await set('sync', { lastPush: sync.lastPush, lastPull: sync.lastPull }, metaStore);
+    sync = { ...sync, hasPulled: true };
   } catch (err) {
     sync = { ...sync, error: describeError(err) };
   }

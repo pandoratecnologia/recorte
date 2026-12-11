@@ -65,11 +65,12 @@ export function App() {
   // salvos do Bluesky chegam sozinhos quando a conta está conectada (Ajustes › Bluesky)
   // Com conta na nuvem, espera a primeira sincronização: assim os posts que outro aparelho já
   // trouxe são reconhecidos e não viram clipes repetidos.
-  const cloudReady = db.sync.mode !== 'cloud' || !!db.sync.lastPull;
+  const cloudReady = db.sync.mode !== 'cloud' || db.sync.hasPulled || !!db.sync.lastPull;
+  const isQuickWindow = route.view === 'quick';
   useEffect(() => {
-    if (!db.ready || !cloudReady || route.view === 'quick') return;
+    if (!db.ready || !cloudReady || isQuickWindow) return;
     return startBlueskyAutoSync((n) => toast(`${n} ${n === 1 ? 'post salvo chegou' : 'posts salvos chegaram'} do Bluesky`));
-  }, [db.ready, cloudReady]);
+  }, [db.ready, cloudReady, isQuickWindow]);
 
   // tema e tamanho do texto
   useEffect(() => {

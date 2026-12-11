@@ -25,7 +25,10 @@ const KEY = 'recorte:bluesky';
 const APPVIEW = 'did:web:api.bsky.app#bsky_appview';
 const SEEN_MAX = 5000;
 const PAGE = 100;
+const RECENT_PAGE = 25;
 const MAX_PAGES = 60;
+const POLL_MS = 60_000;
+const RETRY_GAP_MS = 15_000;
 
 let seen = new Set<string>();
 let state: BskyState = load();
@@ -113,15 +116,27 @@ async function xrpc<T>(base: string, method: string, init: { params?: Record<str
   if (init.token) headers.authorization = `Bearer ${init.token}`;
   if (init.proxy) headers['atproto-proxy'] = APPVIEW;
   if (init.body !== undefined) headers['content-type'] = 'application/json';
-  let res: Response;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
-    res = await fetch(url, { method: init.body !== undefined || init.post ? 'POST' : 'GET', headers, body: init.body !== undefined ? JSON.stringify(init.body) : undefined });
-  } catch {
+    const res = await fetch(url, {
+      method: init.body !== undefined || init.post ? 'POST' : 'GET',
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new XrpcError(res.status, data?.error || 'Error', data?.message || `Erro ${res.status} no Bluesky`);
+    if (data === null) throw new XrpcError(res.status, 'InvalidResponse', 'O Bluesky retornou uma resposta inválida.');
+    return data as T;
+  } catch (err) {
+    if (controller.signal.aborted) throw new XrpcError(0, 'Timeout', 'O Bluesky demorou a responder. Tente de novo.');
+    if (err instanceof XrpcError) throw err;
     throw new XrpcError(0, 'Network', 'Sem conexão com o Bluesky. Tente de novo.');
+  } finally {
+    clearTimeout(timeout);
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new XrpcError(res.status, data?.error || 'Error', data?.message || `Erro ${res.status} no Bluesky`);
-  return data as T;
 }
 
 type DidDoc = { service?: { id: string; type?: string; serviceEndpoint: string }[] };
@@ -292,35 +307,38 @@ async function bskyFolderId(): Promise<string | null> {
 }
 
 let running: Promise<number> | null = null;
+let lastAttempt = -Infinity;
 
 /**
- * Busca os salvos e cria um clipe para cada post novo. Para na primeira página que já foi vista
+ * Busca os salvos e cria um clipe para cada post novo. Para na primeira página já vista por inteiro
  * (a lista vem do mais novo para o mais antigo), então as rodadas seguintes são baratas.
  * Um post já salvo como link, ou já importado e apagado neste aparelho, não volta.
  */
 export function syncBluesky(opts: { full?: boolean } = {}): Promise<number> {
   if (running) return running;
+  if (!fresh()) return Promise.resolve(0);
+  const gen = generation;
+  lastAttempt = Date.now();
+  const checkingRecent = !opts.full && !!state.lastSync;
   running = (async () => {
-    if (!fresh()) return 0;
-    const gen = generation;
     set({ syncing: true, error: null });
     try {
-      const found: Bookmark[] = [];
+      const found = new Map<string, PostView>();
       let cursor: string | undefined;
       for (let page = 0; page < MAX_PAGES; page++) {
-        const res = await authed<{ bookmarks?: Bookmark[]; cursor?: string }>('app.bsky.bookmark.getBookmarks', { limit: String(PAGE), cursor });
-        const list = res.bookmarks || [];
-        let hitSeen = false;
-        for (const b of list) {
+        const limit = checkingRecent && page === 0 ? RECENT_PAGE : PAGE;
+        const res = await authed<{ bookmarks: Bookmark[]; cursor?: string }>('app.bsky.bookmark.getBookmarks', { limit: String(limit), cursor });
+        if (gen !== generation) return 0;
+        if (!Array.isArray(res.bookmarks)) throw new Error('O Bluesky retornou uma lista de salvos inválida.');
+        let allKnown = res.bookmarks.length > 0;
+        for (const b of res.bookmarks) {
           const uri = b.subject?.uri || b.item?.uri;
           if (!uri) continue;
-          if (seen.has(uri) && !opts.full) {
-            hitSeen = true;
-            continue;
-          }
-          found.push(b);
+          if (!isPost(b.item) || seen.has(uri)) continue;
+          allKnown = false;
+          if (!found.has(uri)) found.set(uri, b.item);
         }
-        if (hitSeen || !res.cursor || !list.length) break;
+        if ((!opts.full && allKnown) || !res.cursor || res.cursor === cursor) break;
         cursor = res.cursor;
       }
       if (gen !== generation) return 0; // desconectou no meio
@@ -332,12 +350,10 @@ export function syncBluesky(opts: { full?: boolean } = {}): Promise<number> {
       // A data do clipe é a de agora (não a do salvo), para a limpeza automática não levar
       // salvos antigos direto para a lixeira.
       const t0 = Date.now();
-      for (const b of found.reverse()) {
-        const uri = (b.subject?.uri || b.item?.uri)!;
-        const item = b.item;
+      const importedUris: string[] = [];
+      for (const [uri, item] of [...found].reverse()) {
         if (seen.has(uri)) continue; // já veio antes (mesmo que tenha sido apagado depois)
-        seen.add(uri);
-        if (!isPost(item)) continue; // post apagado ou bloqueado
+        importedUris.push(uri);
         const partial = clipFromPost(item);
         const didUrl = `https://bsky.app/profile/${item.author.did}/post/${uri.split('/').pop()}`;
         const keys = [normalizeUrl(partial.url!), normalizeUrl(didUrl)];
@@ -349,41 +365,46 @@ export function syncBluesky(opts: { full?: boolean } = {}): Promise<number> {
       }
       if (gen !== generation) return 0;
       await addClips(toAdd);
-      set({ syncing: false, lastSync: new Date().toISOString(), imported: state.imported + toAdd.length });
+      if (gen !== generation) return 0;
+      for (const uri of importedUris) seen.add(uri);
+      set({ lastSync: new Date().toISOString(), imported: state.imported + toAdd.length });
       return toAdd.length;
     } catch (err) {
-      if (gen !== generation) {
-        set({ syncing: false });
-        return 0;
-      }
+      if (gen !== generation) return 0;
       const msg = (err as Error).message || 'Não consegui buscar os salvos do Bluesky.';
-      set({ syncing: false, error: msg });
+      set({ error: msg });
       throw err;
-    } finally {
-      running = null;
     }
-  })();
+  })().finally(() => {
+    running = null;
+    set({ syncing: false });
+  });
   return running;
 }
 
-/** Sincroniza ao abrir, a cada 15 minutos e quando o app volta para a frente (no máximo a cada 5 min). */
+/** Enquanto visível, busca uma vez por minuto e ao retomar o app ou a conexão. */
 export function startBlueskyAutoSync(onAdded?: (n: number) => void) {
-  const tick = (minAgeMs: number) => {
+  const tick = () => {
     if (!state.session || !state.auto || state.syncing) return;
-    if (navigator.onLine === false) return;
-    const age = state.lastSync ? Date.now() - Date.parse(state.lastSync) : Infinity;
-    if (age < minAgeMs) return;
+    if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+    const lastSuccess = state.lastSync ? Date.parse(state.lastSync) : -Infinity;
+    if (Date.now() - Math.max(lastAttempt, lastSuccess) < RETRY_GAP_MS) return;
     syncBluesky()
       .then((n) => n > 0 && onAdded?.(n))
       .catch(() => null);
   };
-  const first = setTimeout(() => tick(60_000), 2500);
-  const every = setInterval(() => tick(14 * 60_000), 15 * 60_000);
-  const onVisible = () => document.visibilityState === 'visible' && tick(5 * 60_000);
-  document.addEventListener('visibilitychange', onVisible);
+  const first = setTimeout(tick, 2500);
+  const every = setInterval(tick, POLL_MS);
+  document.addEventListener('visibilitychange', tick);
+  window.addEventListener('focus', tick);
+  window.addEventListener('pageshow', tick);
+  window.addEventListener('online', tick);
   return () => {
     clearTimeout(first);
     clearInterval(every);
-    document.removeEventListener('visibilitychange', onVisible);
+    document.removeEventListener('visibilitychange', tick);
+    window.removeEventListener('focus', tick);
+    window.removeEventListener('pageshow', tick);
+    window.removeEventListener('online', tick);
   };
 }

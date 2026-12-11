@@ -212,7 +212,7 @@ function BlueskyCard() {
               </div>
             </dl>
           </div>
-          <Toggle label="Buscar novos salvos sozinho" hint="Ao abrir o Recorte e a cada 15 minutos" checked={b.auto} onChange={(v) => setBlueskyPrefs({ auto: v })} />
+          <Toggle label="Buscar novos salvos sozinho" hint="Ao abrir, ao voltar ao Recorte e a cada minuto com o app em uso" checked={b.auto} onChange={(v) => setBlueskyPrefs({ auto: v })} />
           <Toggle label="Guardar na pasta Bluesky" hint="Desligado, os posts entram em Sem organização" checked={b.useFolder} onChange={(v) => setBlueskyPrefs({ useFolder: v })} />
           <div className="row-gap wrap">
             <button className="btn" disabled={b.syncing} onClick={() => sync()}>
