@@ -28,6 +28,7 @@ const PAGE = 100;
 const RECENT_PAGE = 25;
 const MAX_PAGES = 60;
 const POLL_MS = 60_000;
+const BACKGROUND_POLL_MS = 15 * POLL_MS;
 const RETRY_GAP_MS = 15_000;
 
 let seen = new Set<string>();
@@ -382,13 +383,14 @@ export function syncBluesky(opts: { full?: boolean } = {}): Promise<number> {
   return running;
 }
 
-/** Enquanto visível, busca uma vez por minuto e ao retomar o app ou a conexão. */
+/** Busca a cada minuto em uso e mantém a cadência de 15 minutos em segundo plano. */
 export function startBlueskyAutoSync(onAdded?: (n: number) => void) {
   const tick = () => {
     if (!state.session || !state.auto || state.syncing) return;
-    if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+    if (navigator.onLine === false) return;
+    const minAge = document.visibilityState === 'visible' ? RETRY_GAP_MS : BACKGROUND_POLL_MS;
     const lastSuccess = state.lastSync ? Date.parse(state.lastSync) : -Infinity;
-    if (Date.now() - Math.max(lastAttempt, lastSuccess) < RETRY_GAP_MS) return;
+    if (Date.now() - Math.max(lastAttempt, lastSuccess) < minAge) return;
     syncBluesky()
       .then((n) => n > 0 && onAdded?.(n))
       .catch(() => null);
